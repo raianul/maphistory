@@ -81,16 +81,27 @@ Sort by year, oldest first. Titles and summaries in clear modern Bangla.`;
 }
 
 /** Calls Gemini with Google Search (main model, then the lighter one on overload). Returns raw text. */
-export async function askGemini(prompt: string): Promise<string> {
+export async function askGemini(prompt: string, opts: { timeoutMs?: number } = {}): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is not set");
   const ai = new GoogleGenAI({ apiKey });
-  const run = (model: string) => ai.models.generateContent({ model, contents: prompt, config: { tools: [{ googleSearch: {} }] } });
+  const run = (model: string) =>
+    ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: { tools: [{ googleSearch: {} }], ...(opts.timeoutMs ? { abortSignal: AbortSignal.timeout(opts.timeoutMs) } : {}) },
+    });
   try {
     return (await run(GEMINI_MODEL)).text ?? "";
   } catch (e) {
-    if (!/UNAVAILABLE|503|high demand|RESOURCE_EXHAUSTED|429|quota/i.test(String(e))) throw e;
-    return (await run(FALLBACK_MODEL)).text ?? "";
+    // Busy, out of quota or (with a timeout) too slow: the fallback model gets one try.
+    if (!/UNAVAILABLE|503|high demand|RESOURCE_EXHAUSTED|429|quota|abort|timeout/i.test(`${(e as Error)?.name} ${String(e)}`)) throw e;
+    try {
+      return (await run(FALLBACK_MODEL)).text ?? "";
+    } catch (e2) {
+      if (/abort|timeout/i.test(`${(e2 as Error)?.name} ${String(e2)}`)) throw new Error("The AI took too long to answer. Try again.");
+      throw e2;
+    }
   }
 }
 

@@ -80,6 +80,12 @@ const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) =>
   return Math.hypot(dLat, dLng);
 };
 
+/** How long the map searches may take in all, after the AI has answered (the routes allow 300s). */
+const LOOKUP_BUDGET_MS = 90_000;
+/** Each Gemini call (Google Search included) may take this long; the fallback model gets as long again. */
+const ASK_TIMEOUT_MS = 60_000;
+const ask = (prompt: string) => askGemini(prompt, { timeoutMs: ASK_TIMEOUT_MS });
+
 /** The place's real location: an OpenStreetMap result near the AI's guess (or the best match). */
 async function locate(p: z.infer<typeof RawPlace>, search: typeof searchPlaces): Promise<GeoResult | undefined> {
   const guess = p.lat !== undefined && p.lng !== undefined && inRegion(p.lat, p.lng) ? { lat: p.lat, lng: p.lng } : undefined;
@@ -120,7 +126,7 @@ export async function draftCollection(
   title_en?: string,
   deps: { ask?: (prompt: string) => Promise<string>; search?: typeof searchPlaces } = {},
 ): Promise<CollectionDraft> {
-  const text = await (deps.ask ?? askGemini)(draftPrompt(title_bn, title_en));
+  const text = await (deps.ask ?? ask)(draftPrompt(title_bn, title_en));
   const parsed = RawDraft.safeParse(extractJson(text));
   if (!parsed.success) throw new Error("Could not read the AI's answer. Try again.");
   const { places, dropped } = await resolvePlaces(parsed.data.places, deps.search ?? searchPlaces);
@@ -131,32 +137,52 @@ export async function draftCollection(
  * The AI's suggested places, checked: each located on OpenStreetMap (inside Bangladesh; else the
  * AI's own spot, marked approximate), the same spot only once, and matched to a saved story.
  */
-export async function resolvePlaces(items: unknown[], search: typeof searchPlaces): Promise<{ places: DraftPlace[]; dropped: { name: string; reason: string }[] }> {
-  const places: DraftPlace[] = [];
-  const dropped: { name: string; reason: string }[] = [];
-  // One place at a time: the free map search asks for gentle use.
-  for (const item of items) {
+export async function resolvePlaces(
+  items: unknown[],
+  search: typeof searchPlaces,
+  opts: { deadline?: number; parallel?: number } = {},
+): Promise<{ places: DraftPlace[]; dropped: { name: string; reason: string }[] }> {
+  const raw = items.flatMap((item) => {
     const p = RawPlace.safeParse(item);
-    if (!p.success) continue;
-    const found = await locate(p.data, search).catch(() => undefined);
-    const ai = p.data.lat !== undefined && p.data.lng !== undefined && inRegion(p.data.lat, p.data.lng) ? { lat: p.data.lat, lng: p.data.lng } : undefined;
-    const at = found ?? ai;
+    return p.success ? [p.data] : [];
+  });
+  // A few map searches side by side (Nominatim still gets one a second, see geocode.ts). Past the
+  // deadline a place is not searched, or its search is let go: it keeps the AI's spot, marked approximate.
+  const deadline = opts.deadline ?? Date.now() + LOOKUP_BUDGET_MS;
+  const found: (GeoResult | undefined)[] = new Array(raw.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < raw.length) {
+      const i = next++;
+      const left = deadline - Date.now();
+      if (left <= 0) continue;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), left)));
+      found[i] = await Promise.race([locate(raw[i], search).catch(() => undefined), late]);
+      clearTimeout(timer);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(opts.parallel ?? 3, raw.length) }, worker));
+
+  const kept: Omit<DraftPlace, "story_id" | "label" | "pinned">[] = [];
+  const dropped: { name: string; reason: string }[] = [];
+  raw.forEach((p, i) => {
+    const ai = p.lat !== undefined && p.lng !== undefined && inRegion(p.lat, p.lng) ? { lat: p.lat, lng: p.lng } : undefined;
+    const at = found[i] ?? ai;
     if (!at) {
-      dropped.push({ name: p.data.name_bn, reason: "not found on the map in Bangladesh" });
-      continue;
+      dropped.push({ name: p.name_bn, reason: "not found on the map in Bangladesh" });
+      return;
     }
     // The same place twice (two names for one spot): keep the first.
-    if (places.some((q) => km(q, at) < 0.05)) continue;
-    const base = { name_bn: p.data.name_bn, name_en: p.data.name_en, note_bn: p.data.note_bn, lat: at.lat, lng: at.lng };
-    const saved = await savedStory(base).catch(() => undefined);
-    places.push({
-      ...base,
-      kind: found?.kind ?? "",
-      approximate: !found,
-      story_id: saved?.id ?? null,
-      ...(saved ? { label: saved.label, pinned: saved.pinned } : {}),
-    });
-  }
+    if (kept.some((q) => km(q, at) < 0.05)) return;
+    kept.push({ name_bn: p.name_bn, name_en: p.name_en, note_bn: p.note_bn, lat: at.lat, lng: at.lng, kind: found[i]?.kind ?? "", approximate: !found[i] });
+  });
+  const places = await Promise.all(
+    kept.map(async (base): Promise<DraftPlace> => {
+      const saved = await savedStory(base).catch(() => undefined);
+      return { ...base, story_id: saved?.id ?? null, ...(saved ? { label: saved.label, pinned: saved.pinned } : {}) };
+    }),
+  );
   return { places, dropped };
 }
 
@@ -183,7 +209,7 @@ export async function suggestPlaces(
   area: string,
   deps: { ask?: (prompt: string) => Promise<string>; search?: typeof searchPlaces } = {},
 ): Promise<{ places: DraftPlace[]; dropped: { name: string; reason: string }[] }> {
-  const text = await (deps.ask ?? askGemini)(areaPrompt(area));
+  const text = await (deps.ask ?? ask)(areaPrompt(area));
   const parsed = z.object({ places: z.array(z.unknown()).max(20).catch([]) }).safeParse(extractJson(text));
   if (!parsed.success) throw new Error("Could not read the AI's answer. Try again.");
   return resolvePlaces(parsed.data.places, deps.search ?? searchPlaces);

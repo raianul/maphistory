@@ -2,8 +2,8 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { friendlyError } from "@/lib/ai/generate";
 import { suggestPlaces } from "@/lib/collection-draft";
 
-// Gemini with Google Search, then one map search per place.
-export const maxDuration = 120;
+// Gemini with Google Search (up to 2 × 60s), then map searches side by side, cut off in time (see resolvePlaces).
+export const maxDuration = 300;
 
 /**
  * "Suggest places with AI" for an area: { area } → { places, dropped }. Each place is located and

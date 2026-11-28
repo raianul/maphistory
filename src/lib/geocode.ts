@@ -22,8 +22,17 @@ async function photon(q: string): Promise<GeoResult[]> {
   });
 }
 
-/** Nominatim (OpenStreetMap's own search): the fallback. One request per person searching, so its 1/s policy holds. */
+/** Nominatim asks for at most one request a second: lookups that run side by side wait their turn. */
+let nominatimTurn = Promise.resolve();
+function nominatimSlot(): Promise<void> {
+  const mine = nominatimTurn;
+  nominatimTurn = mine.then(() => new Promise((r) => setTimeout(r, 1000)));
+  return mine;
+}
+
+/** Nominatim (OpenStreetMap's own search): the fallback, at most one request a second. */
 async function nominatim(q: string): Promise<GeoResult[]> {
+  await nominatimSlot();
   const params = new URLSearchParams({ q, format: "jsonv2", limit: "10", addressdetails: "1", "accept-language": "bn,en" });
   if (BANGLADESH_ONLY) params.set("countrycodes", "bd");
   const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, { headers: WIKI_HEADERS, signal: AbortSignal.timeout(8000) });

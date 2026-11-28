@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaPrompt, draftCollection, suggestPlaces } from "../src/lib/collection-draft";
+import { areaPrompt, draftCollection, resolvePlaces, suggestPlaces } from "../src/lib/collection-draft";
 import type { GeoResult } from "../src/lib/geocode";
 import { parseLatLng } from "../src/lib/format";
 
@@ -57,6 +57,16 @@ describe("Suggest places with AI (an area)", () => {
     const d = await suggestPlaces("Old Dhaka", { ask: async () => answer, search });
     expect(d.places.map((p) => p.name_en)).toEqual(["Ahsan Manzil", "Star Mosque"]);
     expect(d.dropped).toHaveLength(2);
+  });
+});
+
+describe("map searches cut off in time", () => {
+  it("keeps the AI's spot, marked approximate, when the search does not answer before the deadline", async () => {
+    const hang = () => new Promise<never>(() => {});
+    const items = [{ name_bn: "লালবাগ কেল্লা", name_en: "Lalbagh Fort", note_bn: "", lat: 23.7189, lng: 90.3882 }];
+    const d = await resolvePlaces(items, hang, { deadline: Date.now() + 50 });
+    expect(d.places).toHaveLength(1);
+    expect(d.places[0]).toMatchObject({ approximate: true, lat: 23.7189, lng: 90.3882 });
   });
 });
 
