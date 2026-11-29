@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { areaFromPath, areaStoryTarget, DISTRICTS, DIVISIONS, districtsOf, isAreaStory } from "../src/lib/bd-areas";
-import { AREA_SHAPES, districtAt } from "../src/lib/bd-area-shapes";
-import { countByArea } from "../src/lib/pin-areas";
+import { AREA_SHAPES, areaColumns, districtAt } from "../src/lib/bd-area-shapes";
+import { countByArea, sumByDivision } from "../src/lib/pin-areas";
 
 describe("divisions and districts", () => {
   it("has all 8 divisions and 64 districts, each district in a division", () => {
@@ -45,5 +45,24 @@ describe("divisions and districts", () => {
     expect(isAreaStory(t)).toBe(true);
     expect(isAreaStory({ ...t, lat: t.lat + 0.1 })).toBe(false);
     expect(isAreaStory({ ...t, kind: "city" })).toBe(false);
+  });
+});
+
+describe("stored areas", () => {
+  it("a point's district and division columns; '' outside Bangladesh", () => {
+    expect(areaColumns(23.9999, 90.4203)).toEqual({ district: "gazipur", division: "dhaka" });
+    expect(areaColumns(26.3354, 88.5517)).toEqual({ district: "panchagarh", division: "rangpur" });
+    expect(areaColumns(28.6139, 77.209)).toEqual({ district: "", division: "" });
+  });
+
+  it("divisions are the sum of their districts' counts", () => {
+    const c = sumByDivision([
+      { district: "gazipur", n: 3 },
+      { district: "dhaka", n: 2 },
+      { district: "panchagarh", n: 4 },
+      { district: "nowhere", n: 9 },
+    ]);
+    expect(c.districts).toEqual({ gazipur: 3, dhaka: 2, panchagarh: 4 });
+    expect(c.divisions).toEqual({ dhaka: 5, rangpur: 4 });
   });
 });

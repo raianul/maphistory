@@ -4,7 +4,7 @@
  * and a district's pins; the map loads it on its own, only when it draws the areas.
  */
 import shapes from "../data/bd-area-shapes.json";
-import { DISTRICTS, type AreaLevel } from "./bd-areas";
+import { DISTRICTS, getDistrict, type AreaLevel } from "./bd-areas";
 
 type Ring = [number, number][];
 type Geometry = { type: "Polygon"; coordinates: Ring[] } | { type: "MultiPolygon"; coordinates: Ring[][] };
@@ -56,4 +56,10 @@ export function districtAt(lat: number, lng: number): string | undefined {
       }
   }
   return best && best.d < 0.05 ? best.slug : undefined;
+}
+
+/** A place's stories.district / stories.division: slugs, or '' outside Bangladesh (checked, so not looked at again). */
+export function areaColumns(lat: number, lng: number): { district: string; division: string } {
+  const district = districtAt(lat, lng);
+  return { district: district ?? "", division: getDistrict(district)?.division ?? "" };
 }

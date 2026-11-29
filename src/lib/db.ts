@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { AiPlace } from "./ai/types";
+import { areaColumns } from "./bd-area-shapes";
 import type { StoryTarget } from "./ai/place-story";
 import { categoriesOf, categoryLabels, guessCategories } from "./categories";
 import type { MapPin } from "./map-pin";
@@ -90,7 +91,7 @@ export async function findStory(t: StoryTarget): Promise<StoredStory | undefined
 export async function saveStory(t: StoryTarget, place: AiPlace): Promise<StoredStory> {
   // A unique key stops two visitors generating the same place at once from saving twice.
   const grid = (v: number) => (Math.round(v / matchRadius(t.kind)) * matchRadius(t.kind)).toFixed(4);
-  const row = {
+  const plain = {
     place_key: `near:${norm(t.name)}@${grid(t.lat)},${grid(t.lng)}`,
     name_bn: norm(t.name),
     name_en: place.story.name_en,
@@ -103,12 +104,16 @@ export async function saveStory(t: StoryTarget, place: AiPlace): Promise<StoredS
     model: place.model,
     views: 1,
   };
-  const insert = (r: typeof row) =>
+  const row = { ...plain, ...areaColumns(t.lat, t.lng) };
+  const insert = (r: typeof plain) =>
     db().from("stories").upsert(r, { onConflict: "place_key", ignoreDuplicates: true }).select("id,slug,status,story,image,model,views,verified_at").maybeSingle();
-  let { data, error } = await insert(row);
+  let fields: typeof plain = row;
+  let { data, error } = await insert(fields);
+  // Before the story_areas migration: without the district (filled in later, fillMissingAreas).
+  if (missingAreaColumn(error?.code)) ({ data, error } = await insert((fields = plain)));
   // A database that hasn't run the "global countries" migration yet only accepts BD/IN/PK
   // (check constraint, code 23514): save the story anyway, without the country column.
-  if (error?.code === "23514" && row.country) ({ data, error } = await insert({ ...row, country: null }));
+  if (error?.code === "23514" && fields.country) ({ data, error } = await insert({ ...fields, country: null }));
   if (error) throw new Error(`Database: ${error.message}`);
   if (data) {
     // Every saved place gets its page address at once (/place/<slug>), from its English name.
@@ -170,6 +175,8 @@ export async function isAdmin(userId: string): Promise<boolean> {
 
 /** The show_on_map column doesn't exist until the show_on_map migration has been run. */
 const missingColumn = (code?: string) => code === "42703" || code === "PGRST204";
+/** The database has no district/division column yet (the story_areas migration not run). */
+export const missingAreaColumn = missingColumn;
 
 /** Every saved story, for the admin map (hidden ones too). */
 export async function listStories() {
@@ -243,21 +250,18 @@ export async function toMapPins(rows: PinRow[]): Promise<MapPin[]> {
   });
 }
 
-export async function listMapPins(b: Bounds, limit = PINS_PER_TILE): Promise<MapPin[]> {
+/** The pins in a box (a map square), or in one district (stories.district: the story_areas migration). */
+export async function listMapPins(where: Bounds | { district: string }, limit = PINS_PER_TILE): Promise<MapPin[]> {
   const base = PIN_COLUMNS;
-  const query = (columns: string, status: "verified" | "ai", n: number) =>
-    db()
-      .from("stories")
-      .select(columns)
-      .eq("show_on_map", true)
-      .eq("status", status)
-      // Edges: south/west inclusive, north/east exclusive, so a pin on a border is in exactly one square.
-      .gte("lat", b.south)
-      .lt("lat", b.north)
-      .gte("lng", b.west)
-      .lt("lng", b.east)
-      .order("views", { ascending: false })
-      .limit(n);
+  const query = (columns: string, status: "verified" | "ai", n: number) => {
+    const q = db().from("stories").select(columns).eq("show_on_map", true).eq("status", status);
+    const placed =
+      "district" in where
+        ? q.eq("district", where.district)
+        : // Edges: south/west inclusive, north/east exclusive, so a pin on a border is in exactly one square.
+          q.gte("lat", where.south).lt("lat", where.north).gte("lng", where.west).lt("lng", where.east);
+    return placed.order("views", { ascending: false }).limit(n);
+  };
 
   // Before the category migration: without the editor's choice (the guess still works).
   let columns = `${base},category`;
@@ -292,7 +296,11 @@ export async function getStoryForAdmin(id: string) {
 
 export async function updateStory(id: string, patch: Record<string, unknown>) {
   const update = (p: Record<string, unknown>) => db().from("stories").update(p).eq("id", id).select("*").maybeSingle();
-  let { data, error } = await update(patch);
+  // A moved pin may be in another district now.
+  const moved = typeof patch.lat === "number" && typeof patch.lng === "number";
+  let { data, error } = await update(moved ? { ...patch, ...areaColumns(patch.lat as number, patch.lng as number) } : patch);
+  // Before the story_areas migration: without the district.
+  if (moved && missingAreaColumn(error?.code)) ({ data, error } = await update(patch));
   // Before the "global countries" migration only BD/IN/PK fit the country column (see saveStory).
   if (error?.code === "23514" && patch.country) ({ data, error } = await update({ ...patch, country: null }));
   if (missingColumn(error?.code) && "show_on_map" in patch) {
