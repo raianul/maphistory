@@ -5,7 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { pinTarget, type MapPin } from "@/lib/map-pin";
-import { BANGLADESH_ONLY, bangladeshShape, BD_MIN_ZOOM, inRegion, MAX_BOUNDS, outsideMask } from "@/lib/region";
+import { BANGLADESH_ONLY, bangladeshShape, BD_BOUNDS, BD_MIN_ZOOM, inRegion, MAX_BOUNDS, outsideMask } from "@/lib/region";
+import { areaFromPath, areaPath, boundsOf, getDistrict, getDivision, type AreaLevel } from "@/lib/bd-areas";
+import type { AreaFeature } from "@/lib/bd-area-shapes";
+import { addAreaLayers, AREA_HIT_LAYER, AREA_LAYER_RE, areaAt, NO_AREA, showAreas, type AreaCountsData, type AreaSelection } from "@/lib/area-layers";
+import { AreaPanel, AreaTrail } from "./Areas";
 import { PIN_MIN_ZOOM, tileKey, tilesInView, type Tile } from "@/lib/tiles";
 import { HEAD_Y, pillImage, pinImage } from "@/lib/map-markers";
 import type { PublicEventCard } from "@/lib/events/public";
@@ -33,8 +37,14 @@ import type { TimelineStep } from "@/lib/events/schema";
 
 const OLD_DHAKA: [number, number] = [90.399, 23.716];
 const TIP_KEY = "jg-tip-seen";
+const NO_COUNTS: AreaCountsData = { divisions: {}, districts: {} };
+/** Pins on the map, each place once (a district's own list and the squares overlap). */
+const pinKey = (p: MapPin) => `${p.name}@${p.lat},${p.lng}`;
 
 type GeoData = Parameters<GeoJSONSource["setData"]>[0];
+
+/** An opacity that fades in over one zoom level from `from`: pins and their names appear as the map comes close. */
+const fadeIn = (from: number) => ["interpolate", ["linear"], ["zoom"], from, 0, from + 1, 1] as unknown as number;
 
 function toGeoJSON(pins: MapPin[]): GeoData {
   return {
@@ -85,8 +95,13 @@ function panelSpace() {
 /**
  * @param curated slugs of the hand-written places (content/): their /place/<slug> is a route of its own.
  * @param initialAi a place page (/place/<slug>) rendered on the server: its story, open at once.
+ * @param initialArea a division's or district's page (/division/<slug>, /district/<slug>): chosen at once, its panel open (with its saved story, when there is one).
  */
-export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; initialAi?: { target: AiTarget; place: AiPlace } } = {}) {
+export function PlaceMap({
+  curated = [],
+  initialAi,
+  initialArea,
+}: { curated?: string[]; initialAi?: { target: AiTarget; place: AiPlace }; initialArea?: { level: AreaLevel; slug: string; story?: AiPlace } } = {}) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const userMarker = useRef<Marker | null>(null);
@@ -136,6 +151,30 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
   /** The floating search, so the map knows where its visible area begins. */
   const overlayRef = useRef<HTMLDivElement>(null);
 
+  // ── Divisions and districts ─────────────────────────────────────────────────────────────
+  /** The chosen division or district (from the address: /division/<slug>, /district/<slug>). */
+  const [area, setArea] = useState<AreaSelection>(() =>
+    initialArea?.level === "district"
+      ? { division: getDistrict(initialArea.slug)?.division ?? null, district: initialArea.slug }
+      : initialArea?.level === "division"
+        ? { division: initialArea.slug, district: null }
+        : NO_AREA,
+  );
+  const areaRef = useRef(area);
+  useEffect(() => {
+    areaRef.current = area;
+  });
+  /** The chosen area's panel (its story, and what is inside it) is open. */
+  const [areaInfo, setAreaInfo] = useState(!!initialArea);
+  /** The saved story that came with the page, shown at once for that area. */
+  const areaPreload = useRef(initialArea?.story ? { key: `${initialArea.level}:${initialArea.slug}`, place: initialArea.story } : null);
+  /** How many places each division and district has. */
+  const [areaCounts, setAreaCounts] = useState<AreaCountsData>(NO_COUNTS);
+  /** The shapes (loaded with the map) and the point-in-district test that comes with them. */
+  const shapes = useRef<{ features: AreaFeature[]; districtAt: (lat: number, lng: number) => string | undefined } | null>(null);
+  /** Each district's places, once loaded (by slug): coming back to one is free. */
+  const [districtPins, setDistrictPins] = useState<Record<string, MapPin[]>>({});
+
   // ── Pins, square by square ──────────────────────────────────────────────────────────────
   /** Squares already loaded (key "z/x/y" → its pins), or in flight. Kept for the visit: panning back is free. */
   const tiles = useRef(new Map<string, MapPin[] | "loading">());
@@ -172,26 +211,47 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
   // Leaving the page: stop squares still loading.
   useEffect(() => () => tileAbort.current?.abort(), []);
 
+  /** The chosen district's own places (null while loading). */
+  const districtList = area.district ? (districtPins[area.district] ?? null) : null;
+  /** Every pin to draw: the squares loaded so far, and the chosen district's places. */
+  const drawnPins = useMemo(() => {
+    if (!districtList?.length) return pins;
+    const seen = new Set(pins.map(pinKey));
+    return [...pins, ...districtList.filter((p) => !seen.has(pinKey(p)))];
+  }, [pins, districtList]);
   // Draw the pins loaded so far.
   useEffect(() => {
-    if (ready) (mapRef.current?.getSource("pins") as GeoJSONSource | undefined)?.setData(toGeoJSON(pins));
-  }, [ready, pins]);
+    if (ready) (mapRef.current?.getSource("pins") as GeoJSONSource | undefined)?.setData(toGeoJSON(drawnPins));
+  }, [ready, drawnPins]);
 
-  // A chip shows only its pins (and their names).
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!ready || !map) return;
-    const only = pinFilter === null ? null : pinFilter === "video" ? ["get", "video"] : ["in", `,${pinFilter},`, ["get", "categories"]];
-    for (const id of ["pins", "pin-labels"]) map.setFilter(id, only as Parameters<MLMap["setFilter"]>[1]);
-    setPreview(null);
-  }, [ready, pinFilter]);
-  /** The chips: the kinds of place among the pins loaded so far, the commonest first. */
+  /** The chips: the kinds of place among the pins shown (a chosen district's, else those loaded so far), the commonest first. */
+  const chipPins = useMemo(() => (area.district ? (districtList ?? []) : pins), [area.district, districtList, pins]);
   const pinKinds = useMemo(() => {
     const n = new Map<CategoryId, number>();
-    for (const p of pins) for (const c of p.categories ?? []) n.set(c, (n.get(c) ?? 0) + 1);
+    for (const p of chipPins) for (const c of p.categories ?? []) n.set(c, (n.get(c) ?? 0) + 1);
     return [...n].map(([id, count]) => ({ id, n: count })).sort((a, b) => b.n - a.n);
-  }, [pins]);
-  const pinVideos = pins.filter((p) => p.video).length;
+  }, [chipPins]);
+  const pinVideos = chipPins.filter((p) => p.video).length;
+
+  // Draw the divisions and districts for what is chosen, with their counts, in the map's language.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !shapes.current) return;
+    showAreas(map, shapes.current.features, area, areaCounts, mapLang);
+  }, [ready, area, areaCounts, mapLang]);
+
+  // A chosen district: its places, all at once (whatever the zoom).
+  useEffect(() => {
+    const slug = area.district;
+    if (!slug || districtPins[slug]) return;
+    const ctrl = new AbortController();
+    const got = (pins: MapPin[]) => setDistrictPins((all) => ({ ...all, [slug]: pins }));
+    fetch(`/api/pins/district/${slug}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? (r.json() as Promise<{ pins: MapPin[] }>) : { pins: [] }))
+      .then((d) => got(d.pins))
+      .catch(() => !ctrl.signal.aborted && got([]));
+    return () => ctrl.abort();
+  }, [area.district, districtPins]);
 
   // The open place comes from the URL: /place/<slug> shows its story in the side panel.
   const router = useRouter();
@@ -261,6 +321,24 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
     map.fitBounds(b, { padding: freePadding(), maxZoom: 15, duration: 900 });
   }
 
+  /** The map's free area with no panel open: below the search (and trail), above the tab bar on phones. */
+  function openPadding() {
+    const wide = window.matchMedia("(min-width: 768px)").matches;
+    const top = Math.max(0, (overlayRef.current?.getBoundingClientRect().bottom ?? 0) - (container.current?.getBoundingClientRect().top ?? 0));
+    return { top: top + 16, bottom: wide ? 40 : 96, left: 24, right: wide ? 96 : 24 };
+  }
+  /** The area framed with its panel open, so moving the phone sheet keeps it in view. */
+  const areaFrame = useRef<[[number, number], [number, number]] | null>(null);
+  /** Frames a division, a district or the whole country in what the panel (if open) leaves visible. */
+  function frameArea(b: [[number, number], [number, number]], withPanel: boolean) {
+    const map = mapRef.current;
+    if (!map) return;
+    areaFrame.current = withPanel ? b : null;
+    focusPoint.current = null;
+    eventFrame.current = null;
+    map.fitBounds(b, { padding: withPanel ? freePadding() : openPadding(), duration: 900 });
+  }
+
   // The sheet moved (peek, half, full): keep the place in the visible part of the map.
   useEffect(() => {
     const onSheet = (e: Event) => {
@@ -269,6 +347,7 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
       sheetPx.current = px;
       if (changed && px > 0 && focusPoint.current) focus(focusPoint.current.lng, focusPoint.current.lat);
       else if (changed && px > 0 && eventFrame.current) frameStep(eventFrame.current);
+      else if (changed && px > 0 && areaFrame.current && areaInfo) frameArea(areaFrame.current, true);
     };
     window.addEventListener(SHEET_EVENT, onSheet);
     return () => window.removeEventListener(SHEET_EVENT, onSheet);
@@ -285,10 +364,114 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
     }
   }
 
+  // ── Divisions and districts: choosing one ──────────────────────────────────────────────
+  /** Set before a Back that only closes a panel: the area the map returns to stays as it is, panel closed. */
+  const quietPop = useRef(false);
+
+  /**
+   * Goes to a division or district: chosen, framed, its panel open, at its own address
+   * (/division/<slug>, /district/<slug>; a new history entry, so Back goes up again).
+   */
+  function selectArea(level: AreaLevel, slug: string, opts: { push?: boolean; info?: boolean } = {}) {
+    const division = level === "division" ? getDivision(slug) : undefined;
+    const district = level === "district" ? getDistrict(slug) : undefined;
+    const a = division ?? district;
+    if (!a) return;
+    const { push = true, info = true } = opts;
+    const url = areaPath(level, slug);
+    // A hand-written place is its own route: the area's page is too.
+    if (selected) return router.push(url, { scroll: false });
+    // One panel at a time; a collection or an event on the map ends.
+    setAiTarget(null);
+    setOtd(null);
+    setOtdPlace(null);
+    setTimeline(null);
+    setCollPanel(false);
+    if (coll) closeCollection();
+    dismissTip();
+    if (area.district !== (district?.slug ?? null)) setPinFilter(null);
+    setArea(district ? { division: district.division, district: district.slug } : { division: slug, district: null });
+    setAreaInfo(info);
+    if (push && window.location.pathname !== url) window.history.pushState(window.history.state, "", url);
+    openedHere.current = false;
+    track("area_open", { level, slug });
+    frameArea(boundsOf(a), info);
+  }
+
+  /** Back to the whole country: the divisions, nothing chosen. */
+  function showCountry(push = true) {
+    setArea(NO_AREA);
+    setAreaInfo(false);
+    setPinFilter(null);
+    const home = withCampaign("/");
+    if (push && window.location.pathname + window.location.search !== home) window.history.pushState(window.history.state, "", home);
+    frameArea(BD_BOUNDS, false);
+  }
+
+  /** The trail's last step: the chosen area's panel opens (closing a place's), or closes. */
+  function toggleAreaInfo() {
+    if (areaInfo) return setAreaInfo(false);
+    const level: AreaLevel = area.district ? "district" : "division";
+    const slug = area.district ?? area.division;
+    if (!slug) return;
+    setAiTarget(null);
+    setOtd(null);
+    setCollPanel(false);
+    const url = areaPath(level, slug);
+    if (window.location.pathname !== url) window.history.replaceState(window.history.state, "", withCampaign(url));
+    openedHere.current = false;
+    setAreaInfo(true);
+    const a = level === "district" ? getDistrict(slug) : getDivision(slug);
+    if (a) frameArea(boundsOf(a), true);
+  }
+
+  /** A tap on the map, not on a pin: picks the division or district under it (see areaAt). */
+  function tapArea(hit: { level: AreaLevel; slug: string; division?: string }) {
+    const { division, district } = areaRef.current;
+    if (hit.level === "division") return selectArea("division", hit.slug);
+    if (hit.slug === district) return;
+    // Inside the chosen division: that district. A district of another division: that division first.
+    if (hit.division && hit.division !== division) return selectArea("division", hit.division);
+    selectArea("district", hit.slug);
+  }
+  const tapAreaRef = useRef(tapArea);
+  /** Back/Forward to an area's address: chosen again (its panel opens, unless Back only closed another panel). */
+  const areaFromHistory = useRef((ar: { level: AreaLevel; slug: string } | null, quiet: boolean) => {
+    void ar;
+    void quiet;
+  });
+  const frameAreaRef = useRef(frameArea);
+  useEffect(() => {
+    frameAreaRef.current = frameArea;
+    tapAreaRef.current = tapArea;
+    areaFromHistory.current = (ar, quiet) => {
+      if (!ar) {
+        if (!areaRef.current.division) return;
+        setArea(NO_AREA);
+        setAreaInfo(false);
+        if (!quiet) frameArea(BD_BOUNDS, false);
+        return;
+      }
+      const district = ar.level === "district" ? getDistrict(ar.slug) : undefined;
+      const a = district ?? getDivision(ar.slug);
+      if (!a) return;
+      setArea(district ? { division: district.division, district: district.slug } : { division: ar.slug, district: null });
+      setAreaInfo(!quiet);
+      if (!quiet) frameArea(boundsOf(a), true);
+    };
+  });
+
   /** EXPERIMENT: opens a live AI story for any named place on the base map. */
   function openAi(target: AiTarget, zoom?: number, source: PlaceSource = "map") {
     track("place_open", { slug: target.slug, place_name: target.name, source });
     setCollPanel(false);
+    setAreaInfo(false);
+    // A place outside the chosen district (from search, a link in a story): its own district is chosen instead.
+    const here = area.district && shapes.current && target.lat ? shapes.current.districtAt(target.lat, target.lng) : area.district;
+    if (area.district && here !== area.district) {
+      const d = getDistrict(here);
+      setArea(d ? { division: d.division, district: d.slug } : NO_AREA);
+    }
     // A place with a hand-written page (e.g. Ahsan Manzil): that page, in its own panel.
     if (target.slug && curated.includes(target.slug)) {
       dismissTip();
@@ -326,6 +509,9 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
   /** Opens the list (from the button) or an event (from the list or a shared link). */
   function openOtd(slug: string | null, place?: { lat: number; lng: number } | null, at?: { md: string; step: number | null }) {
     setCollPanel(false);
+    // The day's events and timelines are all over the country: the chosen area steps aside (Back returns to it).
+    setArea(NO_AREA);
+    setAreaInfo(false);
     if (selected) router.replace("/", { scroll: false });
     dismissTip();
     const url = otdUrl(slug, at);
@@ -347,7 +533,10 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
     setOtdPlace(null);
     setTimeline(null);
     focusPoint.current = null;
-    if (openedHere.current) window.history.back();
+    if (openedHere.current) {
+      quietPop.current = true;
+      window.history.back();
+    }
     else window.history.replaceState(window.history.state, "", withCampaign("/"));
     openedHere.current = false;
   }
@@ -355,18 +544,29 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
   function closeAi() {
     setAiTarget(null);
     focusPoint.current = null;
-    // Opened from the map: step back to the map's own entry. Opened from a shared link: just clear the URL.
-    if (openedHere.current) window.history.back();
-    else window.history.replaceState(window.history.state, "", withCampaign("/"));
+    // Opened from the map: step back to the map's own entry (an area's page stays as it was, its
+    // panel closed). Opened from a shared link: the address goes back to the chosen area, or the map.
+    if (openedHere.current) {
+      quietPop.current = true;
+      window.history.back();
+    } else {
+      const { division, district } = areaRef.current;
+      const back = district ? areaPath("district", district) : division ? areaPath("division", division) : "/";
+      window.history.replaceState(window.history.state, "", withCampaign(back));
+    }
     openedHere.current = false;
   }
 
   const curatedRef = useRef(curated);
   const initialAiRef = useRef(initialAi);
+  const initialAreaRef = useRef(initialArea);
   // Back/forward: the story follows the address bar (Back from a story returns to the plain map).
   useEffect(() => {
     const onPop = () => {
+      const quiet = quietPop.current;
+      quietPop.current = false;
       const params = new URLSearchParams(window.location.search);
+      const areaHere = areaFromPath(window.location.pathname);
       const at = params.get("at")?.split(",").map(Number);
       const name = params.get("place");
       const slug = window.location.pathname.match(/^\/place\/([^/]+)/)?.[1];
@@ -398,6 +598,8 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
         setTimeline(null);
         focusPoint.current = null;
         openedHere.current = false;
+        // A division's or district's page, or the whole country.
+        if (!params.has("collection")) areaFromHistory.current(areaHere, quiet);
       }
     };
     window.addEventListener("popstate", onPop);
@@ -488,13 +690,39 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
     );
   }, [ready, otd, dayEvents]);
   // While a collection or an event's timeline is shown, only its own pins: the place pins, the
-  // zoomed-out area counts and the day's year labels step aside (at every zoom), and come back after.
+  // divisions and districts and the day's year labels step aside (at every zoom), and come back after.
   const focused = !!coll || !!timeline;
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    for (const id of ["pins", "pin-labels", "areas-c", "areas-f", "day-events"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", focused ? "none" : "visible");
-  }, [ready, focused]);
+    if (map.getLayer("day-events")) map.setLayoutProperty("day-events", "visibility", focused ? "none" : "visible");
+    // The areas also step aside for the day's list (its year labels are the map then).
+    const areasOff = focused || !!otd;
+    for (const l of map.getStyle().layers) if (AREA_LAYER_RE.test(l.id)) map.setLayoutProperty(l.id, "visibility", areasOff ? "none" : "visible");
+  }, [ready, focused, otd]);
+
+  // Which place pins show. A division alone: none (pick a district). A district: its own places, at
+  // any zoom, the rest of the map's pins hidden. Nothing chosen: every pin, from city zoom in. A chip
+  // narrows any of these to its kind.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !map.getLayer("pins")) return;
+    const chip = pinFilter === null ? null : pinFilter === "video" ? ["get", "video"] : ["in", `,${pinFilter},`, ["get", "categories"]];
+    const shape = area.district ? shapes.current?.features.find((f) => f.properties.level === "district" && f.properties.slug === area.district) : undefined;
+    const within = shape ? ["within", { type: "Feature", properties: {}, geometry: shape.geometry }] : null;
+    const filter = chip && within ? ["all", chip, within] : (chip ?? within);
+    const hidden = focused || (!!area.division && !area.district);
+    const district = !!area.district;
+    for (const id of ["pins", "pin-labels"]) {
+      map.setFilter(id, filter as Parameters<MLMap["setFilter"]>[1]);
+      map.setLayoutProperty(id, "visibility", hidden ? "none" : "visible");
+    }
+    map.setLayerZoomRange("pins", district ? 0 : PIN_MIN_ZOOM, 24);
+    map.setLayerZoomRange("pin-labels", district ? 0 : PIN_MIN_ZOOM + 1, 24);
+    map.setPaintProperty("pins", "icon-opacity", district ? 1 : fadeIn(PIN_MIN_ZOOM));
+    map.setPaintProperty("pin-labels", "text-opacity", district ? 1 : fadeIn(PIN_MIN_ZOOM + 1));
+    setPreview(null);
+  }, [ready, pinFilter, area, focused]);
   // An event from a place's "এখানে যা ঘটেছিল": its timeline, at the step that happened there.
   const openOtdRef = useRef(openOtd);
   useEffect(() => {
@@ -553,7 +781,7 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
     setColl(c);
     setCollAt(null);
     track("collection_open", { slug: c.slug });
-    if (window.location.pathname === "/") window.history.replaceState(window.history.state, "", withCampaign(`/?collection=${c.slug}`));
+    if (window.location.pathname === "/" || areaFromPath(window.location.pathname)) window.history.replaceState(window.history.state, "", withCampaign(`/?collection=${c.slug}`));
   }
   /** The সংগ্রহ panel with its list (from the menu). */
   function openCollections() {
@@ -563,6 +791,8 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
   /** Closes a place, the day's events or a hand-written page, for the সংগ্রহ panel (no history games). */
   function leavePanels() {
     if (selected) router.replace("/", { scroll: false });
+    setArea(NO_AREA);
+    setAreaInfo(false);
     setAiTarget(null);
     setOtd(null);
     setOtdPlace(null);
@@ -626,15 +856,17 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
       const lang = initialMapLang();
       mapLangRef.current = lang;
       setMapLangState(lang);
-      const [maplibregl, style] = await Promise.all([import("maplibre-gl"), loadStyle(lang)]);
+      const [maplibregl, style, areaShapes] = await Promise.all([import("maplibre-gl"), loadStyle(lang), import("@/lib/bd-area-shapes")]);
       if (cancelled || !container.current) return;
+      shapes.current = { features: areaShapes.AREA_SHAPES.features, districtAt: areaShapes.districtAt };
+      // Where the map opens: a place page on its place; an area's page on that area; else the whole country.
+      const firstArea = initialAreaRef.current ? (initialAreaRef.current.level === "district" ? getDistrict(initialAreaRef.current.slug) : getDivision(initialAreaRef.current.slug)) : undefined;
       // Copied to public/ by the predev/prebuild scripts (MapLibre 6 ships its worker separately).
       maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
       const map = new maplibregl.Map({
         container: container.current,
         style,
-        center: OLD_DHAKA,
-        zoom: 13.5,
+        ...(initialAiRef.current ? { center: OLD_DHAKA, zoom: 13.5 } : { bounds: firstArea ? boundsOf(firstArea) : BD_BOUNDS, fitBoundsOptions: { padding: 32 } }),
         // Bangladesh only (lib/region.ts): the map stays over Bangladesh and can't zoom out past it.
         minZoom: BANGLADESH_ONLY ? BD_MIN_ZOOM : MIN_ZOOM,
         maxBounds: BANGLADESH_ONLY ? MAX_BOUNDS : undefined,
@@ -686,10 +918,42 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
             map.setFilter(l.id, (current ? ["all", current, inside] : inside) as Parameters<MLMap["setFilter"]>[1]);
           }
         }
+        // Divisions and districts (see area-layers.ts): under our pins, over the base map.
+        addAreaLayers(map, areaShapes.AREA_SHAPES.features, { accent: THEME.accent, ink: THEME.ink, white: THEME.white, ground: THEME.mapGround, line: THEME.borderLine });
+        fetch("/api/pins/areas")
+          .then((res) => (res.ok ? (res.json() as Promise<AreaCountsData>) : null))
+          .then((d) => d && setAreaCounts(d))
+          .catch(() => {});
+        // A tap that isn't on one of our pins picks the division or district under it.
+        const ownLayers = ["pins", "coll-pins", "day-events", ...EVENT_CLICK_LAYERS];
+        map.on("click", (e) => {
+          const layers = ownLayers.filter((id) => map.getLayer(id));
+          if (map.queryRenderedFeatures(e.point, { layers }).length) return;
+          const hit = areaAt(map, e.point);
+          if (hit) tapAreaRef.current(hit);
+        });
+        // Desktop: the shape under the pointer lights up (not the one already chosen).
+        let hoverKey: string | null = null;
+        const setHover = (key: string | null) => {
+          if (hoverKey) map.setFeatureState({ source: "area-shapes", id: hoverKey }, { hover: false });
+          hoverKey = key;
+          if (key) map.setFeatureState({ source: "area-shapes", id: key }, { hover: true });
+        };
+        map.on("mousemove", AREA_HIT_LAYER, (e: MapLayerMouseEvent) => {
+          const p = e.features?.[0]?.properties as { level: AreaLevel; slug: string } | undefined;
+          const { division, district } = areaRef.current;
+          const chosen = p && (p.slug === district || (p.level === "division" && p.slug === division));
+          const key = p && !chosen ? `${p.level}:${p.slug}` : null;
+          if (key !== hoverKey) setHover(key);
+          if (!map.queryRenderedFeatures(e.point, { layers: ["pins"].filter((id) => map.getLayer(id)) }).length) map.getCanvas().style.cursor = key ? "pointer" : "";
+        });
+        map.on("mouseleave", AREA_HIT_LAYER, () => {
+          setHover(null);
+          map.getCanvas().style.cursor = "";
+        });
         map.addSource("pins", { type: "geojson", data: toGeoJSON([]) });
         // Pins are local places: shown from city zoom in (they fade in), never stacked on top of a
-        // country when the map shows a continent or the world.
-        const fadeIn = (from: number) => ["interpolate", ["linear"], ["zoom"], from, 0, from + 1, 1] as unknown as number;
+        // country when the map shows a continent or the world (a chosen district shows its own at once).
         // Markers in the logo's pin shape: every place the same (visitors aren't told which ones the
         // admin has reviewed). Numbered ones (areas, collections): a bigger pin with the number in its head.
         const marker = (id: string, m: Parameters<typeof pinImage>[0]) => {
@@ -738,71 +1002,9 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
             "text-opacity": fadeIn(PIN_MIN_ZOOM + 1),
           },
         });
-        // Zoomed out (pins load only from city zoom): one numbered circle per area, how many places
-        // it has. Large areas for the whole country, smaller ones a step closer; clicking one zooms in.
-        map.addSource("areas", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-        const AREA_LEVELS = [
-          { id: "areas-c", level: "coarse", min: 0, max: 8 },
-          { id: "areas-f", level: "fine", min: 8, max: PIN_MIN_ZOOM },
-        ];
         // The number sits in the pin's round head: as far above the point as the head is (in ems of the
-        // 13 px text), scaled with the pin. Areas with more places get a slightly bigger pin.
+        // 13 px text), scaled with the pin.
         const headEm = (scale: number, size = 13) => -((PIN_NUMBER_HEAD * scale) / size);
-        // Bigger counts get a bigger pin (and a touch smaller digits), so ১২০ or ১২৫০ fits its head.
-        const SIZES = [
-          { from: 1, scale: 0.95, text: 13 },
-          { from: 10, scale: 1.05, text: 13 },
-          { from: 100, scale: 1.3, text: 12 },
-          { from: 1000, scale: 1.55, text: 12 },
-        ];
-        const bySize = (pick: (z: (typeof SIZES)[number]) => unknown) => ["step", ["get", "n"], pick(SIZES[0]), ...SIZES.slice(1).flatMap((z) => [z.from, pick(z)])];
-        for (const a of AREA_LEVELS) {
-          map.addLayer({
-            id: a.id,
-            type: "symbol",
-            source: "areas",
-            minzoom: a.min,
-            maxzoom: a.max,
-            filter: ["==", ["get", "level"], a.level],
-            layout: {
-              "icon-image": "pin-number",
-              "icon-anchor": "bottom",
-              "icon-offset": TIP,
-              "icon-size": bySize((z) => z.scale) as unknown as number,
-              "icon-allow-overlap": true,
-              "icon-ignore-placement": true,
-              "text-field": ["get", "label"],
-              "text-font": ["Noto Sans Bold"],
-              "text-size": bySize((z) => z.text) as unknown as number,
-              "text-offset": bySize((z) => ["literal", [0, headEm(z.scale, z.text)]]) as unknown as [number, number],
-              "text-allow-overlap": true,
-              "text-ignore-placement": true,
-            },
-            paint: { "text-color": THEME.white },
-          });
-          map.on("click", a.id, (e: MapLayerMouseEvent) => {
-            const f = e.features?.[0];
-            if (!f || f.geometry.type !== "Point") return;
-            const [lng, lat] = f.geometry.coordinates as [number, number];
-            map.flyTo({ center: [lng, lat], zoom: a.level === "coarse" ? 8.6 : PIN_MIN_ZOOM + 1, duration: 900 });
-          });
-          map.on("mouseenter", a.id, () => (map.getCanvas().style.cursor = "pointer"));
-          map.on("mouseleave", a.id, () => (map.getCanvas().style.cursor = ""));
-        }
-        fetch("/api/pins/areas")
-          .then((res) => (res.ok ? res.json() : null))
-          .then((d: { coarse: { lat: number; lng: number; n: number }[]; fine: { lat: number; lng: number; n: number }[] } | null) => {
-            if (!d) return;
-            const features = (["coarse", "fine"] as const).flatMap((level) =>
-              d[level].map((a) => ({
-                type: "Feature" as const,
-                geometry: { type: "Point" as const, coordinates: [a.lng, a.lat] },
-                properties: { level, n: a.n, label: a.n.toLocaleString("bn-BD", { useGrouping: false }) },
-              })),
-            );
-            (map.getSource("areas") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
-          })
-          .catch(() => {});
         // A collection's places: numbered pins (above everything of ours), names under them.
         map.addSource("collection", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({
@@ -962,6 +1164,11 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
           focus(t.lng, t.lat, 15);
           return;
         }
+        // An area's page: chosen already, its panel open; frame it beside the panel.
+        if (firstArea) {
+          frameAreaRef.current(boundsOf(firstArea), true);
+          return;
+        }
         // An older shared AI story link (/?place=…&at=lat,lng) reopens that story.
         const params = new URLSearchParams(window.location.search);
         const at = params.get("at")?.split(",").map(Number);
@@ -976,8 +1183,8 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
           aiRef.current({ name: shared, lat: at[0], lng: at[1], kind: params.get("kind") ?? undefined }, 15, "link");
           return;
         }
-        // The plain home page opens with আজকের দিনে: the day's events in the panel and on the map.
-        if (window.location.pathname === "/" && !params.has("collection")) setOtd({ slug: null });
+        // The plain home page opens on the whole country, its divisions to pick from. (আজকের দিনে
+        // opens from its button.)
 
       });
     })();
@@ -1061,22 +1268,23 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
     if (!timeline) framedEvent.current = null;
   }, [timeline]);
 
-  const panelOpen = Boolean(selected || aiTarget || otd || collPanel);
+  const areaLevel: AreaLevel | null = area.district ? "district" : area.division ? "division" : null;
+  const areaSlug = area.district ?? area.division;
+  const panelOpen = Boolean(selected || aiTarget || otd || collPanel || (areaInfo && areaSlug));
   const section: MapSection = otd ? "otd" : coll || collPanel ? "collections" : "map";
   const tabBar = !panelOpen;
 
-  /** The plain map: closes whatever panel is open. */
-  function goToMap() {
-    if (otd) closeOtd();
-    else if (aiTarget) closeAi();
-    else if (selected) router.replace("/", { scroll: false });
-  }
-
-  /** "মানচিত্র": the plain map, every pin (closes a panel and the collection). */
+  /** "মানচিত্র": the whole country again (closes any panel, the collection and the chosen area), at "/". */
   function plainMap() {
     setCollPanel(false);
-    goToMap();
     if (coll) closeCollection();
+    if (selected) return router.replace("/", { scroll: false });
+    setAiTarget(null);
+    setOtd(null);
+    setOtdPlace(null);
+    setTimeline(null);
+    openedHere.current = false;
+    showCountry();
   }
 
   /** Map place names in Bangla or English (our own layers keep theirs). */
@@ -1086,7 +1294,7 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
     saveMapLang(l);
     const map = mapRef.current;
     if (!map) return;
-    setMapLang(map, l, (id) => EVENT_LAYERS.includes(id) || /^(pins|pin-labels|coll-|areas-|ai-target|outside)/.test(id));
+    setMapLang(map, l, (id) => EVENT_LAYERS.includes(id) || AREA_LAYER_RE.test(id) || /^(pins|pin-labels|coll-|ai-target|outside)/.test(id));
     // Our story pins: their English name in EN (the Bangla one when a story has none).
     for (const id of ["pin-labels", "coll-labels"]) if (map.getLayer(id)) map.setLayoutProperty(id, "text-field", ["get", l === "en" ? "label_en" : "label"]);
   }
@@ -1185,6 +1393,20 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
         {!panelOpen && <MoreMenu />}
         </div>
 
+        {!coll && !otd && !timeline && (
+          // Where on the map: বাংলাদেশ › বিভাগ › জেলা (phones: not over a sheet).
+          <div className={panelOpen ? "hidden md:block" : undefined}>
+            <AreaTrail
+              sel={area}
+              infoOpen={areaInfo}
+              hint={!pinsShown}
+              onCountry={() => showCountry()}
+              onDivision={(slug) => selectArea("division", slug)}
+              onInfo={toggleAreaInfo}
+            />
+          </div>
+        )}
+
         {coll ? (
           // While its panel is closed (a place is open, or the map alone). Phones: not over a sheet.
           !collPanel && (
@@ -1203,7 +1425,7 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
             </div>
           )
         ) : (
-          pinsShown &&
+          (area.district || (pinsShown && !area.division)) &&
           !timeline && (
             <div className={panelOpen ? "hidden md:block" : undefined}>
               <CategoryChips kinds={pinKinds} videos={pinVideos} value={pinFilter} onChange={setPinFilter} onPanel={setKindsPanel} />
@@ -1269,6 +1491,21 @@ export function PlaceMap({ curated = [], initialAi }: { curated?: string[]; init
           onSlug={(slug) => {
             if (window.location.pathname !== `/place/${slug}`) window.history.replaceState(window.history.state, "", withCampaign(`/place/${slug}${window.location.hash}`));
           }}
+        />
+      )}
+      {areaInfo && areaLevel && areaSlug && !aiTarget && !otd && !collPanel && (
+        <AreaPanel
+          key={`${areaLevel}:${areaSlug}`}
+          level={areaLevel}
+          slug={areaSlug}
+          counts={areaCounts}
+          pins={districtList}
+          initial={areaPreload.current?.key === `${areaLevel}:${areaSlug}` ? areaPreload.current.place : undefined}
+          onDistrict={(slug) => selectArea("district", slug)}
+          onDivision={(slug) => selectArea("division", slug)}
+          onPlace={(p) => openAi(pinTarget(p), Math.max(mapRef.current?.getZoom() ?? 15, 15), "area")}
+          onExplore={exploreByName}
+          onClose={() => setAreaInfo(false)}
         />
       )}
       {collPanel && (

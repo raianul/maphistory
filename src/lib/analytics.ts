@@ -4,7 +4,8 @@
  * isn't configured (NEXT_PUBLIC_GA_ID), e.g. on your own computer.
  *
  * Events:
- *   place_open   { slug?, place_name, source }  source: link · pin · map · nearby · search · explore · on_this_day
+ *   place_open   { slug?, place_name, source }  source: link · pin · map · nearby · search · explore · on_this_day · collection · area
+ *   area_open    { level, slug }                 level: division · district
  *   video_play   { slug?, video_id }
  *   share_click  { slug?, method }               method: share_sheet · copy_link
  */

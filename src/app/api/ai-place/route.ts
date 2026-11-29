@@ -2,6 +2,7 @@ import { friendlyError, generatePlace } from "@/lib/ai/generate";
 import type { StoryTarget } from "@/lib/ai/place-story";
 import type { AiPlace } from "@/lib/ai/types";
 import { checkLimits, countView, ensureSlug, findStory, listVideos, logGeneration, saveStory, visitorId } from "@/lib/db";
+import { isAreaStory } from "@/lib/bd-areas";
 import { inRegion } from "@/lib/region";
 import { reverseGeocode } from "@/lib/sources/reverse-geocode";
 
@@ -71,7 +72,10 @@ export async function POST(req: Request) {
         // The browser cancels a request it no longer needs (another click, React's dev double-run).
         if (req.signal.aborted) return;
 
-        const limited = await checkLimits(visitor).catch(() => undefined);
+        // The 72 division and district stories are a fixed set, each written once: they don't use
+        // up a visitor's (or the day's) new stories.
+        const area = isAreaStory(target);
+        const limited = area ? undefined : await checkLimits(visitor).catch(() => undefined);
         if (limited) {
           send({ type: "error", message: limited });
           return;
@@ -85,7 +89,7 @@ export async function POST(req: Request) {
         });
         try {
           place = await saveStory(target, place);
-          await logGeneration(visitor, `${name}@${target.lat.toFixed(3)},${target.lng.toFixed(3)}`);
+          if (!area) await logGeneration(visitor, `${name}@${target.lat.toFixed(3)},${target.lng.toFixed(3)}`);
         } catch (e) {
           console.error(e); // shown anyway, just not saved
         }

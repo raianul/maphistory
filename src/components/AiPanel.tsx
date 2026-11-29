@@ -60,6 +60,8 @@ export function AiPanel({
   onClose,
   onExplore,
   onSlug,
+  shareUrl,
+  extra,
 }: {
   target: AiTarget;
   /** The saved story, already loaded (a place page rendered on the server): shown at once, no request. */
@@ -68,6 +70,10 @@ export function AiPanel({
   onExplore?: (name: string) => void;
   /** The story was saved and has a page address: the map puts it in the address bar. */
   onSlug?: (slug: string) => void;
+  /** The page to share instead of the story's own (a division's or district's page). */
+  shareUrl?: string;
+  /** Shown before the story itself (a division's districts, a district's places). */
+  extra?: React.ReactNode;
 }) {
   const key = `${target.name}@${target.lat},${target.lng}`;
   const [view, setView] = useState<View | null>(() =>
@@ -162,7 +168,11 @@ export function AiPanel({
   return (
     <SidePanel title={target.name} onClose={onClose}>
       {current.error && !started ? (
-        <FailedEmpty name={target.name} message={current.error} onRetry={retry} />
+        <>
+          <FailedEmpty name={target.name} message={current.error} onRetry={retry} />
+          {/* What doesn't need the AI (a district's places) still shows. */}
+          {extra && <div className="-mt-10 pb-16">{extra}</div>}
+        </>
       ) : (
         <AiStory
           story={current.story}
@@ -171,7 +181,8 @@ export function AiPanel({
           streaming={!current.done}
           fallbackName={target.name}
           at={target}
-          shareUrl={aiShareUrl({ ...target, slug: current.slug ?? target.slug })}
+          shareUrl={shareUrl ?? aiShareUrl({ ...target, slug: current.slug ?? target.slug })}
+          extra={extra}
           onExplore={onExplore}
           id={current.id}
           status={current.status}

@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { areaPath, DISTRICTS, DIVISIONS } from "@/lib/bd-areas";
 import { publishedCollections } from "@/lib/collections";
 import { listPlacePages } from "@/lib/db";
 import { getPlaces, SITE } from "@/lib/places";
@@ -7,8 +8,8 @@ import { getPlaces, SITE } from "@/lib/places";
 export const revalidate = 3600;
 
 /**
- * Every page search engines should know: home, About, Privacy, the published hand-written places,
- * the collections and the places pinned on the map. Unpinned AI places have pages too, but those are noindex.
+ * Every page search engines should know: home, About, Privacy, the 8 divisions and 64 districts,
+ * the published hand-written places, the collections and the places pinned on the map. Unpinned AI places have pages too, but those are noindex.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const curated = getPlaces().filter((p) => p.status === "published");
@@ -20,6 +21,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: SITE.url, ...(newest ? { lastModified: new Date(newest) } : {}), changeFrequency: "daily", priority: 1 },
     { url: `${SITE.url}/about`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE.url}/privacy`, changeFrequency: "yearly", priority: 0.2 },
+    ...DIVISIONS.map((d) => ({ url: `${SITE.url}${areaPath("division", d.slug)}`, changeFrequency: "weekly" as const, priority: 0.8 })),
+    ...DISTRICTS.map((d) => ({ url: `${SITE.url}${areaPath("district", d.slug)}`, changeFrequency: "weekly" as const, priority: 0.7 })),
     ...collections.map((c) => ({ url: `${SITE.url}/collection/${c.slug}`, changeFrequency: "weekly" as const, priority: 0.8 })),
     ...curated.map((p) => ({ url: `${SITE.url}/place/${p.slug}`, changeFrequency: "monthly" as const, priority: p.tier === "featured" ? 0.9 : 0.7 })),
     ...stories.map((s) => ({ url: `${SITE.url}/place/${s.slug}`, lastModified: new Date(s.updated_at), changeFrequency: "monthly" as const, priority: 0.7 })),

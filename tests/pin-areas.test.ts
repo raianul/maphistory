@@ -1,29 +1,49 @@
 import { describe, expect, it } from "vitest";
-import { areasOf } from "../src/lib/pin-areas";
+import { areaFromPath, areaStoryTarget, DISTRICTS, DIVISIONS, districtsOf, isAreaStory } from "../src/lib/bd-areas";
+import { AREA_SHAPES, districtAt } from "../src/lib/bd-area-shapes";
+import { countByArea } from "../src/lib/pin-areas";
 
-describe("zoomed-out area counts", () => {
-  it("counts places per square, each circle at their average spot", () => {
-    const pts = [
-      { lat: 23.71, lng: 90.40 },
-      { lat: 23.73, lng: 90.42 },
-      { lat: 22.33, lng: 91.83 },
-    ];
-    const a = areasOf(pts, 0.5).sort((x, y) => y.n - x.n);
-    expect(a).toEqual([
-      { lat: 23.72, lng: 90.41, n: 2 },
-      { lat: 22.33, lng: 91.83, n: 1 },
+describe("divisions and districts", () => {
+  it("has all 8 divisions and 64 districts, each district in a division", () => {
+    expect(DIVISIONS).toHaveLength(8);
+    expect(DISTRICTS).toHaveLength(64);
+    expect(DIVISIONS.reduce((n, d) => n + districtsOf(d.slug).length, 0)).toBe(64);
+    expect(districtsOf("mymensingh").map((d) => d.slug).sort()).toEqual(["jamalpur", "mymensingh", "netrokona", "sherpur"]);
+    expect(AREA_SHAPES.features).toHaveLength(72);
+  });
+
+  it("finds the district a place is in", () => {
+    expect(districtAt(23.7086, 90.4061)).toBe("dhaka"); // Ahsan Manzil
+    expect(districtAt(23.9999, 90.4203)).toBe("gazipur");
+    expect(districtAt(22.3569, 91.7832)).toBe("chattogram");
+    expect(districtAt(24.8949, 91.8687)).toBe("sylhet");
+    expect(districtAt(20.6273, 92.3228)).toBe("coxs-bazar"); // St Martin's Island
+    expect(districtAt(27, 88)).toBeUndefined();
+  });
+
+  it("each label point is inside its own district", () => {
+    for (const d of DISTRICTS) expect(districtAt(d.label[1], d.label[0]), d.slug).toBe(d.slug);
+  });
+
+  it("counts places per district and division", () => {
+    const c = countByArea([
+      { lat: 23.7086, lng: 90.4061 },
+      { lat: 23.9999, lng: 90.4203 },
+      { lat: 22.3569, lng: 91.7832 },
+      { lat: 27, lng: 88 },
     ]);
+    expect(c.districts).toEqual({ dhaka: 1, gazipur: 1, chattogram: 1 });
+    expect(c.divisions).toEqual({ dhaka: 2, chattogram: 1 });
   });
 
-  it("merges a city split by a square's edge", () => {
-    const a = areasOf([{ lat: 23.72, lng: 90.39 }, { lat: 23.73, lng: 90.41 }], 0.2);
-    expect(a).toHaveLength(1);
-    expect(a[0].n).toBe(2);
-  });
-
-  it("stays small however many places there are", () => {
-    const many = Array.from({ length: 10000 }, (_, i) => ({ lat: 23.7 + (i % 100) / 1000, lng: 90.4 + (i % 7) / 1000 }));
-    expect(areasOf(many, 0.5)).toHaveLength(1);
-    expect(areasOf(many, 0.5)[0].n).toBe(10000);
+  it("reads page addresses and builds the fixed area stories", () => {
+    expect(areaFromPath("/division/dhaka")).toEqual({ level: "division", slug: "dhaka" });
+    expect(areaFromPath("/district/coxs-bazar")).toEqual({ level: "district", slug: "coxs-bazar" });
+    expect(areaFromPath("/district/atlantis")).toBeNull();
+    const t = areaStoryTarget("district", "gazipur")!;
+    expect(t.name).toBe("গাজীপুর জেলা");
+    expect(isAreaStory(t)).toBe(true);
+    expect(isAreaStory({ ...t, lat: t.lat + 0.1 })).toBe(false);
+    expect(isAreaStory({ ...t, kind: "city" })).toBe(false);
   });
 });

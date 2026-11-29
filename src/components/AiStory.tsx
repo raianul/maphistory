@@ -48,6 +48,7 @@ export function AiStory({
   id,
   videos = [],
   notice,
+  extra,
 }: {
   story: PartialStory;
   image?: AiPlace["image"];
@@ -68,6 +69,8 @@ export function AiStory({
   videos?: PlaceVideo[];
   /** Shown under the header, e.g. a "stopped midway, retry" notice; what was written stays below it. */
   notice?: React.ReactNode;
+  /** Shown just before the story's tabs (a division's districts, a district's places). */
+  extra?: React.ReactNode;
 }) {
   const hasVideo = videos.length > 0;
   // Periods of either format; once complete, in chronological order. While streaming they keep
@@ -313,6 +316,8 @@ export function AiStory({
           ))}
         </dl>
       )}
+
+      {extra}
 
       {/* D. The story in tabs: গল্প · মূল তারিখ · সূত্র */}
       <StoryTabs
