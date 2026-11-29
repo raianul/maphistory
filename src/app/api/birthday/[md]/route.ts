@@ -1,4 +1,5 @@
 import { birthdayDay, BusyError, parseMonthDay } from "@/lib/birthday";
+import { featureOn } from "@/lib/features";
 
 // A day not searched yet: Gemini with Google Search, then a check of every source page.
 export const maxDuration = 120;
@@ -8,6 +9,8 @@ export const maxDuration = 120;
  * events }. A day nobody has asked for yet is searched once and saved for everyone.
  */
 export async function GET(_req: Request, { params }: RouteContext<"/api/birthday/[md]">) {
+  // Turned off in Admin → Settings: no search, no saved list either.
+  if (!(await featureOn("birthday"))) return Response.json({ error: "এই সুবিধাটি এখন বন্ধ আছে।" }, { status: 404, headers: { "Cache-Control": "no-store" } });
   const { md } = await params;
   const date = parseMonthDay(md);
   if (!date) return Response.json({ error: "তারিখটি ঠিক নেই" }, { status: 400 });

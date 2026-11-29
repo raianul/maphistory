@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { BirthdayFinder } from "@/components/Birthday";
 import { dayLabel } from "@/lib/og/birthday-card";
 import { birthdayDay, parseMonthDay } from "@/lib/birthday";
+import { featureOn } from "@/lib/features";
 
 /*
  * A shared birthday: /birthday/12-16. Its preview (Facebook, WhatsApp) is the day's card; the page
@@ -14,7 +15,7 @@ export const revalidate = 3600;
 export async function generateMetadata({ params }: PageProps<"/birthday/[md]">): Promise<Metadata> {
   const { md } = await params;
   const date = parseMonthDay(md);
-  if (!date) return {};
+  if (!date || !(await featureOn("birthday"))) return {};
   const saved = await birthdayDay(date.month, date.day, { search: false }).catch(() => null);
   const title = `${dayLabel(date.month, date.day)}-এ জন্ম? সেই দিনে বাংলাদেশে যা ঘটেছিল`;
   const description = saved?.events.length
@@ -31,6 +32,8 @@ export async function generateMetadata({ params }: PageProps<"/birthday/[md]">):
 }
 
 export default async function BirthdayDayPage({ params }: PageProps<"/birthday/[md]">) {
+  // Turned off in Admin → Settings: the map instead (a shared link still lands somewhere).
+  if (!(await featureOn("birthday"))) redirect("/");
   const { md } = await params;
   const date = parseMonthDay(md);
   if (!date) notFound();

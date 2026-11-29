@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { track } from "@/lib/analytics";
 import { siteUrl } from "@/lib/site";
+import { useFeature } from "./Features";
 
 /*
  * "আপনার জন্মদিনে বাংলাদেশে কী ঘটেছিল": pick a day and month, see that day's events, share the
@@ -219,8 +220,11 @@ function Result({ month, day, events, onAgain, onDone, doneLabel }: { month: num
 const SEEN_KEY = "birthday-popup-seen";
 
 export function BirthdayPopup() {
+  const on = useFeature("birthday");
   const [open, setOpen] = useState(false);
   useEffect(() => {
+    // Turned off in Admin → Settings: not shown, and not marked as seen (it shows once it's back on).
+    if (!on) return;
     // Only the plain map: a shared place, collection, event or day link goes straight to it.
     const p = new URLSearchParams(window.location.search);
     if (window.location.pathname !== "/" || ["place", "collection", "event", "day"].some((k) => p.has(k))) return;
@@ -235,14 +239,14 @@ export function BirthdayPopup() {
       const t = setTimeout(() => setOpen(true), 600);
       return () => clearTimeout(t);
     }
-  }, []);
+  }, [on]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
-  if (!open) return null;
+  if (!open || !on) return null;
   const close = () => setOpen(false);
   return createPortal(
     <div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto p-4">

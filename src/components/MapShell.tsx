@@ -10,6 +10,7 @@ import { FacebookIcon, YoutubeIcon } from "./SocialLinks";
 import { LogoBadge, Wordmark } from "./Logo";
 import type { MapLang } from "@/lib/map-style";
 import { dayBn } from "./OnThisDayPanel";
+import { useFeature } from "./Features";
 
 /*
  * The map page's own frame, floating over the map: brand, sections (মানচিত্র · আজকের দিনে),
@@ -83,6 +84,7 @@ export function LangSwitch({ lang, onChange, className = "" }: { lang: MapLang; 
 /** The links that don't need a place in the bar: About, Privacy, Facebook (and, on phones, the map language). */
 function MoreLinks({ lang, onLang }: { lang?: MapLang; onLang?: (l: MapLang) => void }) {
   const item = "flex h-12 items-center gap-3 rounded-xl px-3 text-body text-ink transition-colors hover:bg-hover";
+  const birthday = useFeature("birthday");
   return (
     <>
       <Link href="/about" className={item}>
@@ -92,9 +94,11 @@ function MoreLinks({ lang, onLang }: { lang?: MapLang; onLang?: (l: MapLang) => 
       <Link href="/privacy" className={item}>
         গোপনীয়তা নীতি
       </Link>
-      <Link href="/birthday" className={item}>
-        🎂 জন্মদিনে কী ঘটেছিল
-      </Link>
+      {birthday && (
+        <Link href="/birthday" className={item}>
+          🎂 জন্মদিনে কী ঘটেছিল
+        </Link>
+      )}
       <a href={FACEBOOK_URL} target="_blank" rel="noreferrer" className={`${item} gap-2`}>
         <FacebookIcon className="size-4" />
         Facebook ↗

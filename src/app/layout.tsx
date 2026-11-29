@@ -2,9 +2,11 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Hind_Siliguri } from "next/font/google";
 import Link from "next/link";
 import { Analytics } from "@/components/Analytics";
+import { FeaturesProvider } from "@/components/Features";
 import { MetaPixel } from "@/components/MetaPixel";
 import { LogoMark, Wordmark } from "@/components/Logo";
 import { SocialLinks } from "@/components/SocialLinks";
+import { getFeatures } from "@/lib/features";
 import { SITE } from "@/lib/places";
 import "./globals.css";
 
@@ -45,10 +47,13 @@ export const viewport: Viewport = {
   interactiveWidget: "overlays-content",
 };
 
-export default function RootLayout({ children, panel }: LayoutProps<"/">) {
+export default async function RootLayout({ children, panel }: LayoutProps<"/">) {
+  // Which features are on (Admin → Settings): cached, and dropped when a switch is flipped.
+  const features = await getFeatures();
   return (
     <html lang="bn" className={`${hind.variable} ${fraunces.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
+        <FeaturesProvider flags={features}>
         <header className="site-header relative z-30 flex h-[calc(var(--header-h)+env(safe-area-inset-top))] shrink-0 items-center border-b border-line bg-paper ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] md:ps-[max(1.25rem,env(safe-area-inset-left))]">
           <Link href="/" aria-label={SITE.name} className="-mx-1 flex h-10 items-center gap-2 rounded-md px-1">
             <LogoMark className="h-6 w-auto" />
@@ -91,6 +96,7 @@ export default function RootLayout({ children, panel }: LayoutProps<"/">) {
           </div>
         </footer>
         {panel}
+        </FeaturesProvider>
       </body>
       <Analytics />
       <MetaPixel />
