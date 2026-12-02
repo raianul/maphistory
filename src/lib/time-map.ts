@@ -51,15 +51,15 @@ async function placeItems(): Promise<TimeItem[]> {
 async function eventItems(): Promise<TimeItem[]> {
   const { data, error } = await db()
     .from("historical_events")
-    .select("slug,title,event_year,date_label,lat,lng")
+    .select("slug,title,event_year,event_month,date_label,lat,lng")
     .eq("status", "published")
     .not("event_year", "is", null)
     .limit(5000);
   if (error) throw new Error(`Database: ${error.message}`);
-  type Row = { slug: string; title: string; event_year: number; date_label: string | null; lat: number | null; lng: number | null };
+  type Row = { slug: string; title: string; event_year: number; event_month: number | null; date_label: string | null; lat: number | null; lng: number | null };
   return ((data ?? []) as Row[])
     .filter((e) => e.lat !== null && e.lng !== null && inRegion(e.lat, e.lng))
-    .map((e) => ({ kind: "event" as const, slug: e.slug, name: e.title, year: e.event_year, lat: e.lat!, lng: e.lng!, ...(e.date_label ? { date: e.date_label } : {}) }));
+    .map((e) => ({ kind: "event" as const, slug: e.slug, name: e.title, year: e.event_year, lat: e.lat!, lng: e.lng!, ...(e.date_label ? { date: e.date_label } : {}), ...(e.event_month ? { month: e.event_month } : {}) }));
 }
 
 async function load(): Promise<TimeItem[]> {
@@ -67,4 +67,4 @@ async function load(): Promise<TimeItem[]> {
   return [...places, ...events].sort((a, b) => a.year - b.year);
 }
 
-export const timeItems = unstable_cache(load, ["time-map-v1"], { tags: [EVENTS_CACHE_TAG], revalidate: 600 });
+export const timeItems = unstable_cache(load, ["time-map-v2"], { tags: [EVENTS_CACHE_TAG], revalidate: 600 });

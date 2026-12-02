@@ -27,7 +27,7 @@ import { SearchBox, type SiteHit } from "./SearchBox";
 import { Brand, BrandMark, CategoryChips, LangSwitch, MoreMenu, OnThisDayCard, PinPreview, SectionNav, TabBar, ZoomButtons, type MapSection, type PinFilter, type PinPreviewData } from "./MapShell";
 import { CollectionBar, CollectionsPanel } from "./Collections";
 import { TimeControls, TimePanel } from "./TimeMap";
-import { eraOf, getTimeEra, isTimeEra, itemsIn, TIME_ERAS, type TimeItem, type TimeSel, type TimeShow } from "@/lib/time-eras";
+import { eraOf, getTimeEra, isTimeEra, itemsIn, nextStop, timeLabel, TIME_ERAS, type TimeItem, type TimeSel, type TimeShow } from "@/lib/time-eras";
 import { SocialLinks } from "./SocialLinks";
 import { BirthdayPopup } from "./Birthday";
 import type { PublicCollection } from "@/lib/collections";
@@ -154,6 +154,8 @@ export function PlaceMap({
   const [timeOpen, setTimeOpen] = useState(false);
   /** Every place and event with its year, loaded the first time the time map opens. */
   const [timeItems, setTimeItems] = useState<TimeItem[] | null>(null);
+  /** ▶: the time map moves on by itself, decade by decade (১৯৭১ month by month). */
+  const [timePlaying, setTimePlaying] = useState(false);
   /** The "সব ধরন" panel is open (the On this day card steps aside meanwhile). */
   const [kindsPanel, setKindsPanel] = useState(false);
   /** Desktop: the pin under the pointer, previewed in a small card. */
@@ -742,7 +744,6 @@ export function PlaceMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    const bn = (n: number) => n.toLocaleString("bn-BD", { useGrouping: false });
     (map.getSource("time-items") as GeoJSONSource | undefined)?.setData({
       type: "FeatureCollection",
       // An opened event draws its own timeline: the time map's pins step aside meanwhile.
@@ -751,19 +752,32 @@ export function PlaceMap({
         : timeShown.map((i) => ({
             type: "Feature" as const,
             geometry: { type: "Point" as const, coordinates: [i.lng, i.lat] },
-            properties: { kind: i.kind, slug: i.slug, name: i.name, year: i.year, era: eraOf(i.year), label: i.year < 0 ? `খ্রি.পূ. ${bn(-i.year)}` : bn(i.year) },
+            properties: { kind: i.kind, slug: i.slug, name: i.name, year: i.year, era: eraOf(i.year), label: timeLabel(i, time) },
           })),
     });
-  }, [ready, timeShown, timeline]);
+  }, [ready, timeShown, timeline, time]);
+  // ▶: the next decade (or month) with something to show, every couple of seconds, to the end.
+  useEffect(() => {
+    if (!timePlaying || !time || !timeItems) return;
+    const t = setTimeout(() => {
+      const next = nextStop(time, timeItems, timeShow);
+      if (next) setTime(next);
+      else setTimePlaying(false);
+    }, 1900);
+    return () => clearTimeout(t);
+  }, [timePlaying, time, timeItems, timeShow]);
+  // Framing: the chosen time's places; while playing, the whole era's (the map holds still within an era).
   const framedTime = useRef("");
   useEffect(() => {
     const map = mapRef.current;
-    if (!ready || !map || !time || !timeShown.length) return;
-    const key = `${time.era}:${time.decade}:${timeShow}`;
+    if (!ready || !map || !time || !timeItems) return;
+    const frame = timePlaying ? itemsIn(timeItems, { era: time.era, decade: null }, timeShow) : timeShown;
+    if (!frame.length) return;
+    const key = timePlaying ? `play:${time.era}:${timeShow}` : `${time.era}:${time.decade}:${time.month ?? ""}:${timeShow}`;
     if (key === framedTime.current) return;
     framedTime.current = key;
-    const lngs = timeShown.map((i) => i.lng);
-    const lats = timeShown.map((i) => i.lat);
+    const lngs = frame.map((i) => i.lng);
+    const lats = frame.map((i) => i.lat);
     // Wide screens: the time controls cover the bottom of the map; keep the pins above them.
     const pad = freePadding();
     const wide = window.matchMedia("(min-width: 768px)").matches;
@@ -775,10 +789,10 @@ export function PlaceMap({
       { padding: wide ? { ...pad, bottom: pad.bottom + 230 } : pad, maxZoom: 11, duration: 900 },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reframe only when the chosen time changes
-  }, [ready, time, timeShow, timeShown.length]);
+  }, [ready, time, timeShow, timeShown.length, timePlaying, timeItems]);
   useEffect(() => {
     if (!time || (window.location.pathname !== "/" && !areaFromPath(window.location.pathname))) return;
-    const url = `/?era=${time.era}${time.decade !== null ? `&decade=${time.decade}` : ""}`;
+    const url = `/?era=${time.era}${time.decade !== null ? `&decade=${time.decade}` : ""}${time.month ? `&month=${time.month}` : ""}`;
     if (window.location.pathname + window.location.search !== url) window.history.replaceState(window.history.state, "", withCampaign(url));
   }, [time]);
   // A shared link (/?era=mughal, /?era=british&decade=1900, /?year=1971): the time map, there.
@@ -788,8 +802,9 @@ export function PlaceMap({
     const era = p.get("era");
     const year = Number(p.get("year"));
     const decade = p.get("decade");
+    const month = Number(p.get("month"));
     const sel: TimeSel | null = isTimeEra(era)
-      ? { era, decade: decade !== null && /^-?\d+$/.test(decade) ? Number(decade) : null }
+      ? { era, decade: decade !== null && /^-?\d+$/.test(decade) ? Number(decade) : null, month: month >= 1 && month <= 12 ? month : null }
       : p.has("year") && Number.isFinite(year)
         ? { era: eraOf(year), decade: getTimeEra(eraOf(year)).to - getTimeEra(eraOf(year)).from < 20 ? null : Math.floor(year / 10) * 10 }
         : null;
@@ -881,14 +896,16 @@ export function PlaceMap({
   function closeTime() {
     setTime(null);
     setTimeOpen(false);
+    setTimePlaying(false);
     const url = new URL(window.location.href);
     if (url.searchParams.has("era") || url.searchParams.has("decade") || url.searchParams.has("year")) {
-      for (const k of ["era", "decade", "year"]) url.searchParams.delete(k);
+      for (const k of ["era", "decade", "month", "year"]) url.searchParams.delete(k);
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
   }
   /** A place or event from the time map (list or pin): it opens; the time map stays to come back to. */
   function pickTimeItem(i: TimeItem) {
+    setTimePlaying(false);
     if (i.kind === "place") openPlacePage(i.slug, "time");
     else openOtd(i.slug, { lat: i.lat, lng: i.lng });
   }
@@ -1686,13 +1703,30 @@ export function PlaceMap({
           onShow={setTimeShow}
           onPick={pickTimeItem}
           onClose={() => setTimeOpen(false)}
+          playing={timePlaying}
+          onPlay={(on) => {
+            if (on) track("time_play", { era: time.era });
+            setTimePlaying(on);
+          }}
         />
       )}
       {/* Wide screens: the time controls along the bottom, beside the panel (phones: inside the sheet). */}
       {time && !timeline && (
         <div className={`pointer-events-none absolute start-4 bottom-4 z-10 hidden md:block ${panelOpen ? "end-[calc(var(--panel-w)+6rem)]" : "end-24"}`}>
           <div className="pointer-events-auto mx-auto max-w-4xl rounded-3xl bg-card p-4 shadow-menu">
-            <TimeControls items={timeItems} sel={time} show={timeShow} onSel={setTime} onShow={setTimeShow} onClose={closeTime} />
+            <TimeControls
+              items={timeItems}
+              sel={time}
+              show={timeShow}
+              onSel={setTime}
+              onShow={setTimeShow}
+              onClose={closeTime}
+              playing={timePlaying}
+              onPlay={(on) => {
+                if (on) track("time_play", { era: time.era });
+                setTimePlaying(on);
+              }}
+            />
             {!timeOpen && (
               <button type="button" onClick={() => setTimeOpen(true)} className="mt-2 text-meta font-semibold text-accent hover:underline">
                 তালিকা দেখুন →

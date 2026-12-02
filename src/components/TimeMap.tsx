@@ -1,6 +1,6 @@
 "use client";
 
-import { getTimeEra, itemsIn, TIME_ERAS, timeRange, type TimeEraId, type TimeItem, type TimeSel, type TimeShow } from "@/lib/time-eras";
+import { decadesOf, getTimeEra, isYearEra, itemsIn, TIME_ERAS, timeLabel, timeRange, type TimeItem, type TimeSel, type TimeShow } from "@/lib/time-eras";
 import { SidePanel } from "./SidePanel";
 
 /*
@@ -13,17 +13,17 @@ const bn = (n: number) => n.toLocaleString("bn-BD", { useGrouping: false });
 
 export type { TimeSel, TimeShow } from "@/lib/time-eras";
 
-/** The decades a slider can stop at in an era (the oldest era starts at its oldest item). */
-function decadesOf(era: TimeEraId, items: TimeItem[]): [number, number] | null {
-  const e = getTimeEra(era);
-  if (e.to - e.from < 20) return null;
-  const inEra = items.filter((i) => i.year >= e.from && i.year <= e.to).map((i) => i.year);
-  const from = Math.floor((era === "ancient" && inEra.length ? Math.min(...inEra) : e.from) / 10) * 10;
-  const to = Math.floor(Math.min(e.to, new Date().getFullYear()) / 10) * 10;
-  return [from, to];
-}
-
 const decadeLabel = (d: number) => (d < 0 ? `খ্রিস্টপূর্ব ${bn(-d)}-এর দশক` : `${bn(d)}-এর দশক`);
+const MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
+const MONTHS_SHORT = ["জানু", "ফেব্রু", "মার্চ", "এপ্রি", "মে", "জুন", "জুলা", "আগ", "সেপ্টে", "অক্টো", "নভে", "ডিসে"];
+
+/** The chosen time's title: "ব্রিটিশ আমল", "১৯০০-এর দশক", "১৯৭১ · মার্চ". */
+export function timeTitle(sel: TimeSel): string {
+  const era = getTimeEra(sel.era);
+  if (sel.month) return `${era.bn} · ${MONTHS[sel.month - 1]}`;
+  if (sel.decade !== null) return decadeLabel(sel.decade);
+  return isYearEra(sel.era) ? era.bn : `${era.bn} আমল`;
+}
 
 /** The era buttons (with how much each has), the decade slider and the places / events switch. */
 export function TimeControls({
@@ -33,6 +33,8 @@ export function TimeControls({
   onSel,
   onShow,
   onClose,
+  playing,
+  onPlay,
   className = "",
 }: {
   items: TimeItem[] | null;
@@ -42,6 +44,9 @@ export function TimeControls({
   onShow: (s: TimeShow) => void;
   /** Leaves the time map (desktop's floating controls). */
   onClose?: () => void;
+  /** ▶: history moves on by itself, decade by decade (১৯৭১ month by month). */
+  playing: boolean;
+  onPlay: (on: boolean) => void;
   className?: string;
 }) {
   const era = getTimeEra(sel.era);
@@ -58,10 +63,30 @@ export function TimeControls({
   return (
     <div className={`flex flex-col gap-3 ${className}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button
+          type="button"
+          onClick={() => onPlay(!playing)}
+          disabled={items === null}
+          aria-label={playing ? "থামান" : "চালান: দশক ধরে নিজে নিজে এগোবে"}
+          title={playing ? "থামান" : "চালান"}
+          className="grid size-11 shrink-0 place-items-center rounded-full text-white transition-opacity disabled:opacity-40"
+          style={{ background: era.hex }}
+        >
+          {playing ? (
+            <svg viewBox="0 0 14 14" className="size-3.5" aria-hidden>
+              <rect x="2" y="1.5" width="3.5" height="11" rx="1" fill="currentColor" />
+              <rect x="8.5" y="1.5" width="3.5" height="11" rx="1" fill="currentColor" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 16 16" className="size-4" aria-hidden>
+              <path d="M4 2.5v11l9-5.5z" fill="currentColor" />
+            </svg>
+          )}
+        </button>
         <div className="min-w-0 flex-1">
           <p className="text-lead font-bold leading-tight">
-            {sel.decade !== null ? decadeLabel(sel.decade) : `${era.bn}${sel.era === "y1971" ? "" : " আমল"}`}{" "}
-            <span className="text-body font-normal text-muted">· {sel.decade !== null ? `${bn(from)}–${bn(to)}` : era.range}</span>
+            {timeTitle(sel)}{" "}
+            {!sel.month && <span className="text-body font-normal text-muted">· {sel.decade !== null ? `${bn(from)}–${bn(to)}` : era.range}</span>}
           </p>
           <p className="text-meta text-muted">
             {items === null
@@ -116,7 +141,10 @@ export function TimeControls({
                 <button
                   type="button"
                   aria-pressed={on}
-                  onClick={() => onSel({ era: e.id, decade: null })}
+                  onClick={() => {
+                    onPlay(false);
+                    onSel({ era: e.id, decade: null });
+                  }}
                   className="h-10 rounded-[10px] px-1 text-meta transition-shadow"
                   style={on ? { background: e.hex, color: "#fff", fontWeight: 700, boxShadow: `0 0 0 3px ${e.soft}` } : { background: e.soft, color: e.text }}
                 >
@@ -138,7 +166,10 @@ export function TimeControls({
             max={decades[1]}
             step={10}
             value={sel.decade ?? decades[0]}
-            onChange={(e) => onSel({ era: sel.era, decade: Number(e.target.value) })}
+            onChange={(e) => {
+              onPlay(false);
+              onSel({ era: sel.era, decade: Number(e.target.value) });
+            }}
             aria-label="দশক"
             className="min-w-0 flex-1"
             style={{ accentColor: era.hex }}
@@ -149,6 +180,46 @@ export function TimeControls({
             </button>
           ) : (
             <span className="shrink-0 text-micro text-muted">টেনে দশক বেছে নিন</span>
+          )}
+        </div>
+      )}
+
+      {/* A one-year era (১৯৭১): its months, each with a bar for how many events. */}
+      {isYearEra(sel.era) && (
+        <div className="flex flex-col gap-1">
+          <div className="grid grid-cols-12 gap-0.5">
+            {MONTHS_SHORT.map((m, i) => {
+              const n = shown.filter((x) => x.year === era.from && x.month === i + 1).length;
+              const monthMax = Math.max(1, ...MONTHS_SHORT.map((_, k) => shown.filter((x) => x.year === era.from && x.month === k + 1).length));
+              const on = sel.month === i + 1;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    onPlay(false);
+                    onSel({ era: sel.era, decade: null, month: on ? null : i + 1 });
+                  }}
+                  className="flex flex-col items-stretch gap-1 rounded-md px-0.5 pt-1 pb-0.5 hover:bg-hover"
+                  title={`${MONTHS[i]}: ${bn(n)}টি`}
+                >
+                  <span className="flex h-8 items-end">
+                    <span className="w-full rounded-t-[3px]" style={{ height: `${Math.max(8, (n / monthMax) * 100)}%`, background: era.hex, opacity: on ? 1 : n ? 0.45 : 0.15 }} />
+                  </span>
+                  <span className={`text-[11px] leading-none ${on ? "font-bold" : "text-muted"}`} style={on ? { color: era.text } : undefined}>
+                    {m}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {sel.month ? (
+            <button type="button" onClick={() => onSel({ era: sel.era, decade: null, month: null })} className="self-end text-meta font-semibold text-accent hover:underline">
+              পুরো বছর
+            </button>
+          ) : (
+            <span className="self-end text-micro text-muted">কোনো মাসে ক্লিক করুন</span>
           )}
         </div>
       )}
@@ -165,6 +236,8 @@ export function TimePanel({
   onShow,
   onPick,
   onClose,
+  playing,
+  onPlay,
 }: {
   items: TimeItem[] | null;
   sel: TimeSel;
@@ -173,18 +246,20 @@ export function TimePanel({
   onShow: (s: TimeShow) => void;
   onPick: (i: TimeItem) => void;
   onClose: () => void;
+  playing: boolean;
+  onPlay: (on: boolean) => void;
 }) {
   const era = getTimeEra(sel.era);
   const list = itemsIn(items ?? [], sel, show);
   return (
     <SidePanel title="সময়ের মানচিত্র" onClose={onClose}>
       <div className="pb-10">
-        <TimeControls items={items} sel={sel} show={show} onSel={onSel} onShow={onShow} className="mb-5 md:hidden" />
+        <TimeControls items={items} sel={sel} show={show} onSel={onSel} onShow={onShow} playing={playing} onPlay={onPlay} className="mb-5 md:hidden" />
         <header className="hidden md:block">
           <p className="text-meta font-semibold" style={{ color: era.text }}>
             সময়ের মানচিত্র
           </p>
-          <h1 className="text-display font-bold tracking-tight">{sel.decade !== null ? decadeLabel(sel.decade) : `${era.bn}${sel.era === "y1971" ? "" : " আমল"}`}</h1>
+          <h1 className="text-display font-bold tracking-tight">{timeTitle(sel)}</h1>
           <p className="mt-1 text-meta text-ink-2">এই সময়ে যেসব জায়গার ইতিহাস শুরু, আর যা ঘটেছিল, সাল ধরে।</p>
         </header>
         {items === null ? (
@@ -197,11 +272,11 @@ export function TimePanel({
               <li key={`${i.kind}:${i.slug}`}>
                 <button type="button" onClick={() => onPick(i)} className="flex w-full items-start gap-3 rounded-xl px-2 py-2 text-start transition-colors hover:bg-hover active:bg-pressed">
                   <span className="w-14 shrink-0 pt-0.5 text-meta font-bold" style={{ color: i.kind === "place" ? era.text : undefined }}>
-                    {i.year < 0 ? `খ্রি.পূ. ${bn(-i.year)}` : bn(i.year)}
+                    {timeLabel(i, sel)}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold leading-snug">{i.name}</span>
-                    <span className="block text-micro text-muted">{i.kind === "place" ? "জায়গা · ইতিহাস শুরু" : `ঘটনা${i.date ? ` · ${i.date}` : ""} · ধাপে ধাপে মানচিত্রে`}</span>
+                    <span className="block text-micro text-muted">{i.kind === "place" ? "জায়গা · ইতিহাস শুরু" : `ঘটনা${i.date && !isYearEra(sel.era) ? ` · ${i.date}` : ""} · ধাপে ধাপে মানচিত্রে`}</span>
                   </span>
                 </button>
               </li>

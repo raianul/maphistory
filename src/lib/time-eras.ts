@@ -32,20 +32,75 @@ export type TimeItem = {
   lng: number;
   /** An event's date as shown, e.g. "২৫ মার্চ ১৯৭১". */
   date?: string;
+  /** An event's month (1–12), when known: for a single year's month by month view (১৯৭১). */
+  month?: number;
 };
 
 export type TimeShow = "both" | "place" | "event";
-export type TimeSel = { era: TimeEraId; decade: number | null };
+/** The chosen time: an era, a decade in it, or (a one-year era like ১৯৭১) a month. */
+export type TimeSel = { era: TimeEraId; decade: number | null; month?: number | null };
+
+/** An era that is a single year (১৯৭১): it goes month by month instead of by decade. */
+export const isYearEra = (era: TimeEraId) => getTimeEra(era).from === getTimeEra(era).to;
 
 /** The years a selection covers (a decade, else its whole era). */
 export function timeRange(sel: TimeSel): [number, number] {
-  if (sel.decade !== null) return [sel.decade, sel.decade + 9];
   const e = getTimeEra(sel.era);
+  // A decade never reaches past its era (পাকিস্তান's "১৯৭০-এর দশক" is 1970 alone, not ১৯৭১).
+  if (sel.decade !== null) return [Math.max(sel.decade, e.from), Math.min(sel.decade + 9, e.to)];
   return [e.from, e.to];
 }
 
 /** What the map and the list show for a selection. */
 export function itemsIn(items: TimeItem[], sel: TimeSel, show: TimeShow): TimeItem[] {
   const [from, to] = timeRange(sel);
-  return items.filter((i) => i.year >= from && i.year <= to && (show === "both" || i.kind === show));
+  const month = sel.month ?? null;
+  return items.filter((i) => i.year >= from && i.year <= to && (show === "both" || i.kind === show) && (month === null || i.month === month));
+}
+
+/** The decades an era's slider covers (the oldest era starts at its oldest item); null for a one-year era. */
+export function decadesOf(era: TimeEraId, items: TimeItem[]): [number, number] | null {
+  const e = getTimeEra(era);
+  if (e.to - e.from < 20) return null;
+  const inEra = items.filter((i) => i.year >= e.from && i.year <= e.to).map((i) => i.year);
+  const from = Math.floor((era === "ancient" && inEra.length ? Math.min(...inEra) : e.from) / 10) * 10;
+  const to = Math.floor(Math.min(e.to, new Date().getFullYear()) / 10) * 10;
+  return [from, to];
+}
+
+/**
+ * ▶'s next stop after `sel`: the next decade that has something to show (into the next eras), or in
+ * a one-year era the next month with something; null at the end of history.
+ */
+export function nextStop(sel: TimeSel, items: TimeItem[], show: TimeShow): TimeSel | null {
+  const shown = items.filter((i) => show === "both" || i.kind === show);
+  const startEra = TIME_ERAS.findIndex((e) => e.id === sel.era);
+  for (let k = startEra; k < TIME_ERAS.length; k++) {
+    const era = TIME_ERAS[k];
+    if (isYearEra(era.id)) {
+      const after = k === startEra ? (sel.month ?? 0) : 0;
+      for (let m = after + 1; m <= 12; m++) if (shown.some((i) => i.year === era.from && i.month === m)) return { era: era.id, decade: null, month: m };
+      // Nothing by month (or no months known) and not yet here: the year as a whole.
+      if (k !== startEra && shown.some((i) => i.year === era.from)) return { era: era.id, decade: null, month: null };
+      continue;
+    }
+    const range = decadesOf(era.id, items);
+    if (!range) continue;
+    const after = k === startEra && sel.decade !== null ? sel.decade : range[0] - 10;
+    for (let d = after + 10; d <= range[1]; d += 10) {
+      const [from, to] = timeRange({ era: era.id, decade: d });
+      if (shown.some((i) => i.year >= from && i.year <= to)) return { era: era.id, decade: d };
+    }
+  }
+  return null;
+}
+
+/** An item's label on its pin and in the list: its year, or in a one-year era (১৯৭১) its day and month ("৭ মার্চ") when known. */
+export function timeLabel(i: TimeItem, sel: TimeSel | null): string {
+  if (sel && isYearEra(sel.era) && i.date) {
+    const day = i.date.replace(/\s*[০-৯0-9]{4}\s*$/, "").trim();
+    if (day) return day;
+  }
+  const bn = (n: number) => n.toLocaleString("bn-BD", { useGrouping: false });
+  return i.year < 0 ? `খ্রি.পূ. ${bn(-i.year)}` : bn(i.year);
 }
