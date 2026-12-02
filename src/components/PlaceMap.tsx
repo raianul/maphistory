@@ -26,6 +26,8 @@ import { SHEET_EVENT, SHEET_REQUEST } from "./SidePanel";
 import { SearchBox, type SiteHit } from "./SearchBox";
 import { Brand, BrandMark, CategoryChips, LangSwitch, MoreMenu, OnThisDayCard, PinPreview, SectionNav, TabBar, ZoomButtons, type MapSection, type PinFilter, type PinPreviewData } from "./MapShell";
 import { CollectionBar, CollectionsPanel } from "./Collections";
+import { TimeControls, TimePanel } from "./TimeMap";
+import { eraOf, getTimeEra, isTimeEra, itemsIn, TIME_ERAS, type TimeItem, type TimeSel, type TimeShow } from "@/lib/time-eras";
 import { SocialLinks } from "./SocialLinks";
 import { BirthdayPopup } from "./Birthday";
 import type { PublicCollection } from "@/lib/collections";
@@ -144,6 +146,14 @@ export function PlaceMap({
   const [collLoading, setCollLoading] = useState(false);
   /** The listed day's events (আজকের দিনে), shown as year pins on the map while the list is open. */
   const [dayEvents, setDayEvents] = useState<PublicEventCard[]>([]);
+  // ── The time map (সময়) ─────────────────────────────────────────────────────────────────
+  /** The chosen era or decade: while set, the map shows only what belongs to it. */
+  const [time, setTime] = useState<TimeSel | null>(null);
+  const [timeShow, setTimeShow] = useState<TimeShow>("both");
+  /** Its panel (the list; phones: the controls too) is open. */
+  const [timeOpen, setTimeOpen] = useState(false);
+  /** Every place and event with its year, loaded the first time the time map opens. */
+  const [timeItems, setTimeItems] = useState<TimeItem[] | null>(null);
   /** The "সব ধরন" panel is open (the On this day card steps aside meanwhile). */
   const [kindsPanel, setKindsPanel] = useState(false);
   /** Desktop: the pin under the pointer, previewed in a small card. */
@@ -465,6 +475,7 @@ export function PlaceMap({
   function openAi(target: AiTarget, zoom?: number, source: PlaceSource = "map") {
     track("place_open", { slug: target.slug, place_name: target.name, source });
     setCollPanel(false);
+    setTimeOpen(false);
     setAreaInfo(false);
     // A place outside the chosen district (from search, a link in a story): its own district is chosen instead.
     const here = area.district && shapes.current && target.lat ? shapes.current.districtAt(target.lat, target.lng) : area.district;
@@ -509,6 +520,9 @@ export function PlaceMap({
   /** Opens the list (from the button) or an event (from the list or a shared link). */
   function openOtd(slug: string | null, place?: { lat: number; lng: number } | null, at?: { md: string; step: number | null }) {
     setCollPanel(false);
+    setTimeOpen(false);
+    // আজকের দিনে's list (the menu) ends the time map; an event opened from the time map keeps it.
+    if (!slug) setTime(null);
     // The day's events and timelines are all over the country: the chosen area steps aside (Back returns to it).
     setArea(NO_AREA);
     setAreaInfo(false);
@@ -691,7 +705,7 @@ export function PlaceMap({
   }, [ready, otd, dayEvents]);
   // While a collection or an event's timeline is shown, only its own pins: the place pins, the
   // divisions and districts and the day's year labels step aside (at every zoom), and come back after.
-  const focused = !!coll || !!timeline;
+  const focused = !!coll || !!timeline || !!time;
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
@@ -723,6 +737,65 @@ export function PlaceMap({
     map.setPaintProperty("pin-labels", "text-opacity", district ? 1 : fadeIn(PIN_MIN_ZOOM + 1));
     setPreview(null);
   }, [ready, pinFilter, area, focused]);
+  // The time map: draw what the chosen time holds (or nothing), frame it, and keep it in the address.
+  const timeShown = useMemo(() => (time && timeItems ? itemsIn(timeItems, time, timeShow) : []), [time, timeItems, timeShow]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const bn = (n: number) => n.toLocaleString("bn-BD", { useGrouping: false });
+    (map.getSource("time-items") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      // An opened event draws its own timeline: the time map's pins step aside meanwhile.
+      features: timeline
+        ? []
+        : timeShown.map((i) => ({
+            type: "Feature" as const,
+            geometry: { type: "Point" as const, coordinates: [i.lng, i.lat] },
+            properties: { kind: i.kind, slug: i.slug, name: i.name, year: i.year, era: eraOf(i.year), label: i.year < 0 ? `খ্রি.পূ. ${bn(-i.year)}` : bn(i.year) },
+          })),
+    });
+  }, [ready, timeShown, timeline]);
+  const framedTime = useRef("");
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !time || !timeShown.length) return;
+    const key = `${time.era}:${time.decade}:${timeShow}`;
+    if (key === framedTime.current) return;
+    framedTime.current = key;
+    const lngs = timeShown.map((i) => i.lng);
+    const lats = timeShown.map((i) => i.lat);
+    // Wide screens: the time controls cover the bottom of the map; keep the pins above them.
+    const pad = freePadding();
+    const wide = window.matchMedia("(min-width: 768px)").matches;
+    map.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: wide ? { ...pad, bottom: pad.bottom + 230 } : pad, maxZoom: 11, duration: 900 },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reframe only when the chosen time changes
+  }, [ready, time, timeShow, timeShown.length]);
+  useEffect(() => {
+    if (!time || (window.location.pathname !== "/" && !areaFromPath(window.location.pathname))) return;
+    const url = `/?era=${time.era}${time.decade !== null ? `&decade=${time.decade}` : ""}`;
+    if (window.location.pathname + window.location.search !== url) window.history.replaceState(window.history.state, "", withCampaign(url));
+  }, [time]);
+  // A shared link (/?era=mughal, /?era=british&decade=1900, /?year=1971): the time map, there.
+  useEffect(() => {
+    if (!ready) return;
+    const p = new URLSearchParams(window.location.search);
+    const era = p.get("era");
+    const year = Number(p.get("year"));
+    const decade = p.get("decade");
+    const sel: TimeSel | null = isTimeEra(era)
+      ? { era, decade: decade !== null && /^-?\d+$/.test(decade) ? Number(decade) : null }
+      : p.has("year") && Number.isFinite(year)
+        ? { era: eraOf(year), decade: getTimeEra(eraOf(year)).to - getTimeEra(eraOf(year)).from < 20 ? null : Math.floor(year / 10) * 10 }
+        : null;
+    if (sel) queueMicrotask(() => openTime(sel));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the map is ready
+  }, [ready]);
   // An event from a place's "এখানে যা ঘটেছিল": its timeline, at the step that happened there.
   const openOtdRef = useRef(openOtd);
   useEffect(() => {
@@ -783,6 +856,47 @@ export function PlaceMap({
     track("collection_open", { slug: c.slug });
     if (window.location.pathname === "/" || areaFromPath(window.location.pathname)) window.history.replaceState(window.history.state, "", withCampaign(`/?collection=${c.slug}`));
   }
+  // ── The time map ───────────────────────────────────────────────────────────────────────
+  /** Opens the time map (its list too) at an era or decade: the last one, else ব্রিটিশ, the richest. */
+  function openTime(sel?: TimeSel) {
+    const next = sel ?? time ?? { era: "british" as const, decade: null };
+    if (!time) {
+      leavePanels();
+      setCollPanel(false);
+      if (coll) closeCollection();
+      setPinFilter(null);
+      setPreview(null);
+      track("time_open", { era: next.era });
+    }
+    setTime(next);
+    setTimeOpen(true);
+    if (timeItems === null) {
+      fetch("/api/time")
+        .then((r) => (r.ok ? (r.json() as Promise<{ items: TimeItem[] }>) : { items: [] }))
+        .then((d) => setTimeItems(d.items ?? []))
+        .catch(() => setTimeItems([]));
+    }
+  }
+  /** Leaves the time map: every pin again. */
+  function closeTime() {
+    setTime(null);
+    setTimeOpen(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("era") || url.searchParams.has("decade") || url.searchParams.has("year")) {
+      for (const k of ["era", "decade", "year"]) url.searchParams.delete(k);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
+  }
+  /** A place or event from the time map (list or pin): it opens; the time map stays to come back to. */
+  function pickTimeItem(i: TimeItem) {
+    if (i.kind === "place") openPlacePage(i.slug, "time");
+    else openOtd(i.slug, { lat: i.lat, lng: i.lng });
+  }
+  const timePickRef = useRef(pickTimeItem);
+  useEffect(() => {
+    timePickRef.current = pickTimeItem;
+  });
+
   /** The সংগ্রহ panel with its list (from the menu). */
   function openCollections() {
     leavePanels();
@@ -791,6 +905,8 @@ export function PlaceMap({
   /** Closes a place, the day's events or a hand-written page, for the সংগ্রহ panel (no history games). */
   function leavePanels() {
     if (selected) router.replace("/", { scroll: false });
+    setTime(null);
+    setTimeOpen(false);
     setArea(NO_AREA);
     setAreaInfo(false);
     setAiTarget(null);
@@ -925,7 +1041,7 @@ export function PlaceMap({
           .then((d) => d && setAreaCounts(d))
           .catch(() => {});
         // A tap that isn't on one of our pins picks the division or district under it.
-        const ownLayers = ["pins", "coll-pins", "day-events", ...EVENT_CLICK_LAYERS];
+        const ownLayers = ["pins", "coll-pins", "day-events", "time-places", "time-events", ...EVENT_CLICK_LAYERS];
         map.on("click", (e) => {
           const layers = ownLayers.filter((id) => map.getLayer(id));
           if (map.queryRenderedFeatures(e.point, { layers }).length) return;
@@ -1063,6 +1179,57 @@ export function PlaceMap({
           },
           paint: { "text-color": THEME.white },
         });
+        // The time map: places as pins in their era's colour, events as dark year labels.
+        for (const e of TIME_ERAS) marker(`pin-era-${e.id}`, { width: 20, fill: e.hex, stroke: THEME.white, strokeWidth: 2, dot: THEME.white });
+        map.addSource("time-items", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({
+          id: "time-places",
+          type: "symbol",
+          source: "time-items",
+          filter: ["==", ["get", "kind"], "place"],
+          layout: {
+            "icon-image": ["concat", "pin-era-", ["get", "era"]],
+            "icon-anchor": "bottom",
+            "icon-offset": TIP,
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+            "text-field": ["get", "name"],
+            "text-font": ["Noto Sans Bold"],
+            "text-size": 13,
+            "text-offset": [0, 0.35],
+            "text-anchor": "top",
+            "text-optional": true,
+          },
+          paint: { "text-color": THEME.ink, "text-halo-color": THEME.white, "text-halo-width": 1.5, "text-opacity": ["step", ["zoom"], 0, 10, 1] },
+        });
+        map.addLayer({
+          id: "time-events",
+          type: "symbol",
+          source: "time-items",
+          filter: ["==", ["get", "kind"], "event"],
+          layout: {
+            "icon-image": "year-pill",
+            "icon-text-fit": "both",
+            "icon-text-fit-padding": [2, 7, 1, 7],
+            "icon-anchor": "bottom",
+            "text-anchor": "bottom",
+            "text-offset": [0, -0.35],
+            "text-field": ["get", "label"],
+            "text-font": ["Noto Sans Bold"],
+            "text-size": 13,
+            "symbol-sort-key": ["get", "year"],
+          },
+          paint: { "text-color": THEME.white },
+        });
+        for (const id of ["time-places", "time-events"]) {
+          map.on("click", id, (e: MapLayerMouseEvent) => {
+            const p = e.features?.[0]?.properties as { kind: "place" | "event"; slug: string; name: string; year: number } | undefined;
+            const g = e.features?.[0]?.geometry;
+            if (p && g?.type === "Point") timePickRef.current({ kind: p.kind, slug: p.slug, name: p.name, year: p.year, lng: g.coordinates[0], lat: g.coordinates[1] });
+          });
+          map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
+          map.on("mouseleave", id, () => (map.getCanvas().style.cursor = ""));
+        }
         map.on("click", "day-events", (e: MapLayerMouseEvent) => {
           const slug = e.features?.[0]?.properties?.slug;
           if (typeof slug === "string") dayEventRef.current(slug);
@@ -1270,13 +1437,14 @@ export function PlaceMap({
 
   const areaLevel: AreaLevel | null = area.district ? "district" : area.division ? "division" : null;
   const areaSlug = area.district ?? area.division;
-  const panelOpen = Boolean(selected || aiTarget || otd || collPanel || (areaInfo && areaSlug));
-  const section: MapSection = otd ? "otd" : coll || collPanel ? "collections" : "map";
+  const panelOpen = Boolean(selected || aiTarget || otd || collPanel || timeOpen || (areaInfo && areaSlug));
+  const section: MapSection = otd ? "otd" : coll || collPanel ? "collections" : time || timeOpen ? "time" : "map";
   const tabBar = !panelOpen;
 
   /** "মানচিত্র": the whole country again (closes any panel, the collection and the chosen area), at "/". */
   function plainMap() {
     setCollPanel(false);
+    closeTime();
     if (coll) closeCollection();
     if (selected) return router.replace("/", { scroll: false });
     setAiTarget(null);
@@ -1294,7 +1462,7 @@ export function PlaceMap({
     saveMapLang(l);
     const map = mapRef.current;
     if (!map) return;
-    setMapLang(map, l, (id) => EVENT_LAYERS.includes(id) || AREA_LAYER_RE.test(id) || /^(pins|pin-labels|coll-|ai-target|outside)/.test(id));
+    setMapLang(map, l, (id) => EVENT_LAYERS.includes(id) || AREA_LAYER_RE.test(id) || /^(pins|pin-labels|coll-|time-|ai-target|outside)/.test(id));
     // Our story pins: their English name in EN (the Bangla one when a story has none).
     for (const id of ["pin-labels", "coll-labels"]) if (map.getLayer(id)) map.setLayoutProperty(id, "text-field", ["get", l === "en" ? "label_en" : "label"]);
   }
@@ -1349,7 +1517,7 @@ export function PlaceMap({
       >
         <div className="flex flex-wrap items-center gap-2 md:gap-3">
         <Brand />
-        <SectionNav section={section} onMap={plainMap} onCollections={openCollections} onOtd={() => openOtd(null)} />
+        <SectionNav section={section} onMap={plainMap} onTime={() => openTime()} onCollections={openCollections} onOtd={() => openOtd(null)} />
         <div className="pointer-events-auto w-full min-w-0 md:w-[360px] md:max-w-full md:flex-initial">
           <SearchBox
             leading={
@@ -1393,7 +1561,7 @@ export function PlaceMap({
         {!panelOpen && <MoreMenu />}
         </div>
 
-        {!coll && !otd && !timeline && (
+        {!coll && !otd && !timeline && !time && (
           // Where on the map: বাংলাদেশ › বিভাগ › জেলা (phones: not over a sheet).
           <div className={panelOpen ? "hidden md:block" : undefined}>
             <AreaTrail
@@ -1426,7 +1594,8 @@ export function PlaceMap({
           )
         ) : (
           (area.district || (pinsShown && !area.division)) &&
-          !timeline && (
+          !timeline &&
+          !time && (
             <div className={panelOpen ? "hidden md:block" : undefined}>
               <CategoryChips kinds={pinKinds} videos={pinVideos} value={pinFilter} onChange={setPinFilter} onPanel={setKindsPanel} />
             </div>
@@ -1508,6 +1677,30 @@ export function PlaceMap({
           onClose={() => setAreaInfo(false)}
         />
       )}
+      {timeOpen && time && (
+        <TimePanel
+          items={timeItems}
+          sel={time}
+          show={timeShow}
+          onSel={setTime}
+          onShow={setTimeShow}
+          onPick={pickTimeItem}
+          onClose={() => setTimeOpen(false)}
+        />
+      )}
+      {/* Wide screens: the time controls along the bottom, beside the panel (phones: inside the sheet). */}
+      {time && !timeline && (
+        <div className={`pointer-events-none absolute start-4 bottom-4 z-10 hidden md:block ${panelOpen ? "end-[calc(var(--panel-w)+6rem)]" : "end-24"}`}>
+          <div className="pointer-events-auto mx-auto max-w-4xl rounded-3xl bg-card p-4 shadow-menu">
+            <TimeControls items={timeItems} sel={time} show={timeShow} onSel={setTime} onShow={setTimeShow} onClose={closeTime} />
+            {!timeOpen && (
+              <button type="button" onClick={() => setTimeOpen(true)} className="mt-2 text-meta font-semibold text-accent hover:underline">
+                তালিকা দেখুন →
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {collPanel && (
         <CollectionsPanel
           open={coll}
@@ -1547,7 +1740,7 @@ export function PlaceMap({
       )}
 
       {/* "On this day": the day's first story, bottom left (phones: above the tab bar). */}
-      {!panelOpen && !showTip && nearest.length === 0 && !kindsPanel && (
+      {!panelOpen && !time && !showTip && nearest.length === 0 && !kindsPanel && (
         <div className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--tabbar-h)+2rem)] z-10 md:inset-x-auto md:start-4 md:bottom-4">
           <OnThisDayCard
             onPick={(e) => openOtd(e.slug, e.lat !== null && e.lng !== null ? { lat: e.lat, lng: e.lng } : null, { md: e.md, step: e.step })}
@@ -1557,7 +1750,7 @@ export function PlaceMap({
       )}
 
       {/* Wide screens, plain map: a slim footer at the bottom centre (phones: the same links are under আরও). */}
-      {!panelOpen && (
+      {!panelOpen && !time && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 hidden justify-center xl:flex">
           <nav aria-label="সাইট" className="pointer-events-auto flex items-center gap-3 rounded-full bg-card/95 py-1 ps-4 pe-1.5 text-micro text-muted shadow-float backdrop-blur">
             <span>© Place &amp; Past</span>
@@ -1581,7 +1774,7 @@ export function PlaceMap({
       <BirthdayPopup />
 
       {/* Phones: the tab bar, while nothing covers the map. */}
-      {tabBar && <TabBar section={section} onMap={plainMap} onCollections={openCollections} onOtd={() => openOtd(null)} lang={mapLang} onLang={chooseLang} />}
+      {tabBar && <TabBar section={section} onMap={plainMap} onTime={() => openTime()} onCollections={openCollections} onOtd={() => openOtd(null)} lang={mapLang} onLang={chooseLang} />}
     </div>
   );
 }
