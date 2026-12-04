@@ -12,6 +12,7 @@
     "lint": "eslint",
     "make-admin": "tsx --env-file=.env.local scripts/make-admin.ts",
     "fill-areas": "tsx --env-file-if-exists=.env.local scripts/fill-areas.ts",
+    "fill-trips": "tsx --env-file-if-exists=.env.local scripts/fill-trips.ts",
     "test": "vitest run"
   },
   "dependencies": {

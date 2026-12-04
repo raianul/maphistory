@@ -27,6 +27,8 @@ import { SearchBox, type SiteHit } from "./SearchBox";
 import { Brand, BrandMark, CategoryChips, LangSwitch, MoreMenu, OnThisDayCard, PinPreview, SectionNav, TabBar, ZoomButtons, type MapSection, type PinFilter, type PinPreviewData } from "./MapShell";
 import { CollectionBar, CollectionsPanel } from "./Collections";
 import { TimeControls, TimePanel } from "./TimeMap";
+import { TripPanel, type TripState } from "./TripPlan";
+import { buildPlan, isBudget, type Budget, type TripData, type TripPlace } from "@/lib/trip-plan";
 import { eraOf, getTimeEra, isTimeEra, itemsIn, nextStop, timeLabel, TIME_ERAS, type TimeItem, type TimeSel, type TimeShow } from "@/lib/time-eras";
 import { SocialLinks } from "./SocialLinks";
 import { BirthdayPopup } from "./Birthday";
@@ -40,6 +42,8 @@ import type { TimelineStep } from "@/lib/events/schema";
 const OLD_DHAKA: [number, number] = [90.399, 23.716];
 const TIP_KEY = "jg-tip-seen";
 const NO_COUNTS: AreaCountsData = { divisions: {}, districts: {} };
+/** A visit plan not loaded yet (one object, so it doesn't count as a change on every render). */
+const TRIP_LOADING: TripState = { status: "loading" };
 /** Pins on the map, each place once (a district's own list and the squares overlap). */
 const pinKey = (p: MapPin) => `${p.name}@${p.lat},${p.lng}`;
 
@@ -156,6 +160,22 @@ export function PlaceMap({
   const [timeItems, setTimeItems] = useState<TimeItem[] | null>(null);
   /** ▶: the time map moves on by itself, decade by decade (১৯৭১ month by month). */
   const [timePlaying, setTimePlaying] = useState(false);
+  // ── "ঘুরে দেখুন": a district's visit plan ─────────────────────────────────────────────────
+  /** The district whose plan is on the map, and the time the visitor has. */
+  const [trip, setTrip] = useState<{ district: string; budget: Budget } | null>(null);
+  /** Its panel is open (it steps aside while one of its places is open). */
+  const [tripOpen, setTripOpen] = useState(false);
+  /** Each district's places with the AI's judgement, once loaded (by slug). */
+  const [tripStates, setTripStates] = useState<Record<string, TripState>>({});
+  /** The visitor's position, when the plan starts from it. */
+  const [tripStart, setTripStart] = useState<{ lat: number; lng: number } | null>(null);
+  const [tripLocating, setTripLocating] = useState(false);
+  const [tripNote, setTripNote] = useState<string | null>(null);
+  const tripState: TripState | null = trip ? (tripStates[trip.district] ?? TRIP_LOADING) : null;
+  const tripPlan = useMemo(
+    () => (trip && tripState?.status === "ready" ? buildPlan(tripState.places, trip.budget, tripStart ?? undefined) : null),
+    [trip, tripState, tripStart],
+  );
   /** The "সব ধরন" panel is open (the On this day card steps aside meanwhile). */
   const [kindsPanel, setKindsPanel] = useState(false);
   /** Desktop: the pin under the pointer, previewed in a small card. */
@@ -393,13 +413,14 @@ export function PlaceMap({
     const url = areaPath(level, slug);
     // A hand-written place is its own route: the area's page is too.
     if (selected) return router.push(url, { scroll: false });
-    // One panel at a time; a collection or an event on the map ends.
+    // One panel at a time; a collection, an event or a visit plan on the map ends.
     setAiTarget(null);
     setOtd(null);
     setOtdPlace(null);
     setTimeline(null);
     setCollPanel(false);
     if (coll) closeCollection();
+    endTrip();
     dismissTip();
     if (area.district !== (district?.slug ?? null)) setPinFilter(null);
     setArea(district ? { division: district.division, district: district.slug } : { division: slug, district: null });
@@ -412,6 +433,7 @@ export function PlaceMap({
 
   /** Back to the whole country: the divisions, nothing chosen. */
   function showCountry(push = true) {
+    endTrip();
     setArea(NO_AREA);
     setAreaInfo(false);
     setPinFilter(null);
@@ -429,6 +451,8 @@ export function PlaceMap({
     setAiTarget(null);
     setOtd(null);
     setCollPanel(false);
+    // A visit plan on the map stays; its panel steps aside for the district's.
+    setTripOpen(false);
     const url = areaPath(level, slug);
     if (window.location.pathname !== url) window.history.replaceState(window.history.state, "", withCampaign(url));
     openedHere.current = false;
@@ -478,6 +502,7 @@ export function PlaceMap({
     track("place_open", { slug: target.slug, place_name: target.name, source });
     setCollPanel(false);
     setTimeOpen(false);
+    setTripOpen(false);
     setAreaInfo(false);
     // A place outside the chosen district (from search, a link in a story): its own district is chosen instead.
     const here = area.district && shapes.current && target.lat ? shapes.current.districtAt(target.lat, target.lng) : area.district;
@@ -523,6 +548,7 @@ export function PlaceMap({
   function openOtd(slug: string | null, place?: { lat: number; lng: number } | null, at?: { md: string; step: number | null }) {
     setCollPanel(false);
     setTimeOpen(false);
+    endTrip();
     // আজকের দিনে's list (the menu) ends the time map; an event opened from the time map keeps it.
     if (!slug) setTime(null);
     // The day's events and timelines are all over the country: the chosen area steps aside (Back returns to it).
@@ -560,6 +586,8 @@ export function PlaceMap({
   function closeAi() {
     setAiTarget(null);
     focusPoint.current = null;
+    // Opened from a visit plan: back to the plan.
+    if (trip) setTripOpen(true);
     // Opened from the map: step back to the map's own entry (an area's page stays as it was, its
     // panel closed). Opened from a shared link: the address goes back to the chosen area, or the map.
     if (openedHere.current) {
@@ -573,6 +601,11 @@ export function PlaceMap({
     openedHere.current = false;
   }
 
+  /** For Back/Forward (registered once): the plan's district, and how to end it. */
+  const tripEnd = useRef<{ district: string | null; end: () => void }>({ district: null, end: () => {} });
+  useEffect(() => {
+    tripEnd.current = { district: trip?.district ?? null, end: endTrip };
+  });
   const curatedRef = useRef(curated);
   const initialAiRef = useRef(initialAi);
   const initialAreaRef = useRef(initialArea);
@@ -616,6 +649,8 @@ export function PlaceMap({
         openedHere.current = false;
         // A division's or district's page, or the whole country.
         if (!params.has("collection")) areaFromHistory.current(areaHere, quiet);
+        // Away from the plan's district: the plan ends.
+        if (tripEnd.current.district && areaHere?.slug !== tripEnd.current.district) tripEnd.current.end();
       }
     };
     window.addEventListener("popstate", onPop);
@@ -707,7 +742,7 @@ export function PlaceMap({
   }, [ready, otd, dayEvents]);
   // While a collection or an event's timeline is shown, only its own pins: the place pins, the
   // divisions and districts and the day's year labels step aside (at every zoom), and come back after.
-  const focused = !!coll || !!timeline || !!time;
+  const focused = !!coll || !!timeline || !!time || !!trip;
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
@@ -914,6 +949,152 @@ export function PlaceMap({
     timePickRef.current = pickTimeItem;
   });
 
+  // ── "ঘুরে দেখুন" ─────────────────────────────────────────────────────────────────────────
+  /** Loads a district's places with the AI's judgement (judged now, the first time: up to a minute). */
+  function loadTrip(district: string) {
+    setTripStates((all) => ({ ...all, [district]: { status: "loading" } }));
+    fetch(`/api/trip/${district}`)
+      .then(async (r) => {
+        const d = (await r.json().catch(() => ({}))) as Partial<TripData> & { error?: string };
+        if (!r.ok || !d.places) throw new Error(d.error || "পরিকল্পনা এখন আনা গেল না। একটু পরে আবার চেষ্টা করুন।");
+        setTripStates((all) => ({ ...all, [district]: { status: "ready", places: d.places! } }));
+      })
+      .catch((e: Error) =>
+        setTripStates((all) => ({ ...all, [district]: { status: "error", message: /fetch|network/i.test(e.message) ? "সংযোগ পাওয়া যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।" : e.message } })),
+      );
+  }
+  /** Opens a district's visit plan: the district chosen, its plan on the map and in the panel. */
+  function openTrip(district: string, budget?: Budget) {
+    const d = getDistrict(district);
+    if (!d) return;
+    if (selected) router.replace(areaPath("district", district), { scroll: false });
+    setAiTarget(null);
+    setOtd(null);
+    setOtdPlace(null);
+    setTimeline(null);
+    setCollPanel(false);
+    if (coll) closeCollection();
+    if (time) closeTime();
+    setPinFilter(null);
+    setPreview(null);
+    dismissTip();
+    setArea({ division: d.division, district });
+    setAreaInfo(false);
+    if (trip?.district !== district) {
+      setTripStart(null);
+      setTripNote(null);
+    }
+    setTrip({ district, budget: budget ?? trip?.budget ?? "half" });
+    setTripOpen(true);
+    const st = tripStates[district];
+    if (!st || st.status === "error") loadTrip(district);
+    track("trip_open", { district });
+  }
+  /** The plan leaves the map (no address change). */
+  function endTrip() {
+    setTrip(null);
+    setTripOpen(false);
+    setTripStart(null);
+    setTripNote(null);
+  }
+  /** Closes the plan: back to the district, its own address. */
+  function closeTrip() {
+    endTrip();
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("trip")) {
+      url.searchParams.delete("trip");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
+  }
+  /** "আমার অবস্থান থেকে": the plan starts where the visitor is, when they are in or near the district. */
+  function tripFromMe(fromMe: boolean) {
+    setTripNote(null);
+    if (!fromMe) return setTripStart(null);
+    if (!navigator.geolocation) return setTripNote("এই ব্রাউজারে অবস্থান পাওয়া যায় না।");
+    setTripLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setTripLocating(false);
+        const here = { lat: coords.latitude, lng: coords.longitude };
+        const places = tripState?.status === "ready" ? tripState.places : [];
+        const near = places.length ? Math.min(...places.map((p) => haversine(here, p))) : Infinity;
+        if (near > 60_000) return setTripNote("আপনি এই জেলা থেকে দূরে আছেন, তাই পথ প্রথম জায়গা থেকেই।");
+        setTripStart(here);
+      },
+      () => {
+        setTripLocating(false);
+        setTripNote("অবস্থান পাওয়া যায়নি। অনুমতি দেওয়া আছে কি না দেখুন।");
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }
+  /** A place of the plan (panel or map): its story opens; the plan comes back when it closes. */
+  function pickTripPlace(p: Pick<TripPlace, "name" | "lat" | "lng" | "kind" | "slug">) {
+    openAi({ name: p.name, lat: p.lat, lng: p.lng, kind: p.kind, slug: p.slug }, Math.max(mapRef.current?.getZoom() ?? 15, 15), "trip");
+  }
+  const tripPickRef = useRef(pickTripPlace);
+  useEffect(() => {
+    tripPickRef.current = pickTripPlace;
+  });
+  // The plan's address: /district/<slug>?trip=<time>, so it can be shared (not while a place is open: that has its own).
+  useEffect(() => {
+    if (!trip) return;
+    const here = window.location.pathname;
+    if (here !== "/" && !areaFromPath(here)) return;
+    const url = `${areaPath("district", trip.district)}?trip=${trip.budget}`;
+    if (here + window.location.search !== url) window.history.replaceState(window.history.state, "", withCampaign(url));
+  }, [trip, aiTarget]);
+  // A shared link (/district/bagerhat?trip=day): that plan, at once.
+  useEffect(() => {
+    if (!ready) return;
+    const ar = areaFromPath(window.location.pathname);
+    const p = new URLSearchParams(window.location.search);
+    if (ar?.level === "district" && p.has("trip")) {
+      const b = p.get("trip");
+      queueMicrotask(() => openTrip(ar.slug, isBudget(b) ? b : undefined));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the map is ready
+  }, [ready]);
+  // Draw the plan: the route, numbered stops, detours (dashed, ringed), the rest small.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    type F = { type: "Feature"; geometry: { type: "Point"; coordinates: number[] } | { type: "LineString"; coordinates: number[][] }; properties: Record<string, string | number> };
+    const features: F[] = [];
+    if (tripPlan) {
+      const at = (p: { lat: number; lng: number }) => [p.lng, p.lat];
+      const pt = (p: TripPlace, role: string, num = "", sort = 0): F => ({ type: "Feature", geometry: { type: "Point", coordinates: at(p) }, properties: { role, num, sort, slug: p.slug, name: p.name, label: p.label, kind: p.kind ?? "" } });
+      const line = [...(tripStart ? [tripStart] : []), ...tripPlan.stops.map((s) => s.place)].map(at);
+      if (line.length > 1) features.push({ type: "Feature", geometry: { type: "LineString", coordinates: line }, properties: { role: "route" } });
+      for (const s of tripPlan.stops) for (const t of s.detours) features.push({ type: "Feature", geometry: { type: "LineString", coordinates: [at(s.place), at(t.place)] }, properties: { role: "detour-line" } });
+      for (const m of tripPlan.more) features.push(pt(m.place, "more", "", 1));
+      for (const s of tripPlan.stops) for (const t of s.detours) features.push(pt(t.place, "detour", "", 2));
+      tripPlan.stops.forEach((s, i) => features.push(pt(s.place, "stop", (i + 1).toLocaleString("bn-BD"), 3)));
+      if (tripStart) features.push({ type: "Feature", geometry: { type: "Point", coordinates: at(tripStart) }, properties: { role: "start", num: "", sort: 4 } });
+    }
+    (map.getSource("trip") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features } as GeoData);
+  }, [ready, tripPlan, tripStart]);
+  // Framing: all the district's places of the plan, once they arrive (not again on a new time: the map holds still).
+  const framedTrip = useRef("");
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!trip) framedTrip.current = "";
+    if (!ready || !map || !trip || tripState?.status !== "ready" || !tripState.places.length) return;
+    if (framedTrip.current === trip.district) return;
+    framedTrip.current = trip.district;
+    const lngs = tripState.places.map((p) => p.lng);
+    const lats = tripState.places.map((p) => p.lat);
+    areaFrame.current = null;
+    focusPoint.current = null;
+    map.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: freePadding(), maxZoom: 15, duration: 900 },
+    );
+  }, [ready, trip, tripState]);
+
   /** The সংগ্রহ panel with its list (from the menu). */
   function openCollections() {
     leavePanels();
@@ -930,6 +1111,7 @@ export function PlaceMap({
     setOtd(null);
     setOtdPlace(null);
     setTimeline(null);
+    endTrip();
     dismissTip();
   }
   /** Back to every pin. */
@@ -1058,7 +1240,7 @@ export function PlaceMap({
           .then((d) => d && setAreaCounts(d))
           .catch(() => {});
         // A tap that isn't on one of our pins picks the division or district under it.
-        const ownLayers = ["pins", "coll-pins", "day-events", "time-places", "time-events", ...EVENT_CLICK_LAYERS];
+        const ownLayers = ["pins", "coll-pins", "day-events", "time-places", "time-events", "trip-dots", ...EVENT_CLICK_LAYERS];
         map.on("click", (e) => {
           const layers = ownLayers.filter((id) => map.getLayer(id));
           if (map.queryRenderedFeatures(e.point, { layers }).length) return;
@@ -1247,6 +1429,69 @@ export function PlaceMap({
           map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
           map.on("mouseleave", id, () => (map.getCanvas().style.cursor = ""));
         }
+        // "ঘুরে দেখুন": the route, detours (dashed), and the places: numbered stops, ringed detours, small grey for later.
+        map.addSource("trip", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({
+          id: "trip-route",
+          type: "line",
+          source: "trip",
+          filter: ["==", ["get", "role"], "route"],
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": THEME.accent, "line-width": 4, "line-opacity": 0.8 },
+        });
+        map.addLayer({
+          id: "trip-detours",
+          type: "line",
+          source: "trip",
+          filter: ["==", ["get", "role"], "detour-line"],
+          layout: { "line-cap": "round" },
+          paint: { "line-color": THEME.accent, "line-width": 2.5, "line-dasharray": [1.5, 2] },
+        });
+        map.addLayer({
+          id: "trip-dots",
+          type: "circle",
+          source: "trip",
+          filter: ["==", ["geometry-type"], "Point"],
+          layout: { "circle-sort-key": ["get", "sort"] },
+          paint: {
+            "circle-radius": ["match", ["get", "role"], "stop", 13, "detour", 8, "start", 6, 6],
+            "circle-color": ["match", ["get", "role"], "stop", THEME.accent, "detour", THEME.white, "start", THEME.ink, "#b3aac9"],
+            "circle-stroke-color": ["match", ["get", "role"], "detour", THEME.accent, THEME.white],
+            "circle-stroke-width": ["match", ["get", "role"], "detour", 3, 2],
+          },
+        });
+        map.addLayer({
+          id: "trip-num",
+          type: "symbol",
+          source: "trip",
+          filter: ["==", ["get", "role"], "stop"],
+          layout: { "text-field": ["get", "num"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-allow-overlap": true, "text-ignore-placement": true },
+          paint: { "text-color": THEME.white },
+        });
+        map.addLayer({
+          id: "trip-names",
+          type: "symbol",
+          source: "trip",
+          filter: ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "role"], "start"]],
+          layout: {
+            "text-field": ["get", "label"],
+            "text-font": ["Noto Sans Bold"],
+            "text-size": ["match", ["get", "role"], "stop", 14, 12],
+            "text-offset": [0, 1.2],
+            "text-anchor": "top",
+            "text-optional": true,
+            "symbol-sort-key": ["-", 10, ["get", "sort"]],
+          },
+          paint: { "text-color": ["match", ["get", "role"], "more", "#5f6369", THEME.ink], "text-halo-color": THEME.white, "text-halo-width": 1.5 },
+        });
+        map.on("click", "trip-dots", (e: MapLayerMouseEvent) => {
+          const f = e.features?.find((x) => x.properties?.slug);
+          const g = f?.geometry;
+          const p = f?.properties as { slug: string; name: string; kind: string } | undefined;
+          if (p && g?.type === "Point") tripPickRef.current({ slug: p.slug, name: p.name, kind: p.kind || undefined, lng: g.coordinates[0], lat: g.coordinates[1] });
+        });
+        map.on("mouseenter", "trip-dots", () => (map.getCanvas().style.cursor = "pointer"));
+        map.on("mouseleave", "trip-dots", () => (map.getCanvas().style.cursor = ""));
         map.on("click", "day-events", (e: MapLayerMouseEvent) => {
           const slug = e.features?.[0]?.properties?.slug;
           if (typeof slug === "string") dayEventRef.current(slug);
@@ -1454,7 +1699,7 @@ export function PlaceMap({
 
   const areaLevel: AreaLevel | null = area.district ? "district" : area.division ? "division" : null;
   const areaSlug = area.district ?? area.division;
-  const panelOpen = Boolean(selected || aiTarget || otd || collPanel || timeOpen || (areaInfo && areaSlug));
+  const panelOpen = Boolean(selected || aiTarget || otd || collPanel || timeOpen || tripOpen || (areaInfo && areaSlug));
   const section: MapSection = otd ? "otd" : coll || collPanel ? "collections" : time || timeOpen ? "time" : "map";
   const tabBar = !panelOpen;
 
@@ -1463,6 +1708,7 @@ export function PlaceMap({
     setCollPanel(false);
     closeTime();
     if (coll) closeCollection();
+    endTrip();
     if (selected) return router.replace("/", { scroll: false });
     setAiTarget(null);
     setOtd(null);
@@ -1479,7 +1725,7 @@ export function PlaceMap({
     saveMapLang(l);
     const map = mapRef.current;
     if (!map) return;
-    setMapLang(map, l, (id) => EVENT_LAYERS.includes(id) || AREA_LAYER_RE.test(id) || /^(pins|pin-labels|coll-|time-|ai-target|outside)/.test(id));
+    setMapLang(map, l, (id) => EVENT_LAYERS.includes(id) || AREA_LAYER_RE.test(id) || /^(pins|pin-labels|coll-|time-|trip-|ai-target|outside)/.test(id));
     // Our story pins: their English name in EN (the Bangla one when a story has none).
     for (const id of ["pin-labels", "coll-labels"]) if (map.getLayer(id)) map.setLayoutProperty(id, "text-field", ["get", l === "en" ? "label_en" : "label"]);
   }
@@ -1612,7 +1858,8 @@ export function PlaceMap({
         ) : (
           (area.district || (pinsShown && !area.division)) &&
           !timeline &&
-          !time && (
+          !time &&
+          !trip && (
             <div className={panelOpen ? "hidden md:block" : undefined}>
               <CategoryChips kinds={pinKinds} videos={pinVideos} value={pinFilter} onChange={setPinFilter} onPanel={setKindsPanel} />
             </div>
@@ -1679,7 +1926,7 @@ export function PlaceMap({
           }}
         />
       )}
-      {areaInfo && areaLevel && areaSlug && !aiTarget && !otd && !collPanel && (
+      {areaInfo && areaLevel && areaSlug && !aiTarget && !otd && !collPanel && !tripOpen && (
         <AreaPanel
           key={`${areaLevel}:${areaSlug}`}
           level={areaLevel}
@@ -1691,7 +1938,34 @@ export function PlaceMap({
           onDivision={(slug) => selectArea("division", slug)}
           onPlace={(p) => openAi(pinTarget(p), Math.max(mapRef.current?.getZoom() ?? 15, 15), "area")}
           onExplore={exploreByName}
+          onTrip={areaLevel === "district" ? () => openTrip(areaSlug) : undefined}
           onClose={() => setAreaInfo(false)}
+        />
+      )}
+      {tripOpen && trip && tripState && (
+        <TripPanel
+          district={trip.district}
+          state={tripState}
+          plan={tripPlan}
+          budget={trip.budget}
+          onBudget={(b) => {
+            track("trip_budget", { district: trip.district, budget: b });
+            setTrip({ ...trip, budget: b });
+          }}
+          start={tripStart}
+          onStart={tripFromMe}
+          locating={tripLocating}
+          startNote={tripNote}
+          onPick={pickTripPlace}
+          onRetry={() => loadTrip(trip.district)}
+          onBack={() => {
+            const d = trip.district;
+            closeTrip();
+            setAreaInfo(true);
+            const a = getDistrict(d);
+            if (a) frameArea(boundsOf(a), true);
+          }}
+          onClose={closeTrip}
         />
       )}
       {timeOpen && time && (
@@ -1774,7 +2048,7 @@ export function PlaceMap({
       )}
 
       {/* "On this day": the day's first story, bottom left (phones: above the tab bar). */}
-      {!panelOpen && !time && !showTip && nearest.length === 0 && !kindsPanel && (
+      {!panelOpen && !time && !trip && !showTip && nearest.length === 0 && !kindsPanel && (
         <div className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--tabbar-h)+2rem)] z-10 md:inset-x-auto md:start-4 md:bottom-4">
           <OnThisDayCard
             onPick={(e) => openOtd(e.slug, e.lat !== null && e.lng !== null ? { lat: e.lat, lng: e.lng } : null, { md: e.md, step: e.step })}

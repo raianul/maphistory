@@ -29,6 +29,16 @@ whole site (`AI_LIMIT_PER_DAY`, default 300). Visitors can report mistakes ("ভ
 `/admin/content` (dev only) still edits the three places kept as files in `content/places/`, until
 they move into the database.
 
+## District trip plans ("ঘুরে দেখুন")
+
+A district's panel opens a visit plan: its places on the map as must see / nice to see / extra
+time, in travel order for the time the visitor has, with short detours to places next to a stop.
+Gemini judges each district's places once (`district_trips` table, see `supabase/migrations/`) and
+again when they change; the route, legs and detours are worked out from the pins
+(`src/lib/trip-plan.ts`). Nobody fills anything in. A district is judged on its first visit;
+`pnpm fill-trips` judges them all ahead of time (safe to run again: judged districts are skipped).
+Admin → Settings can turn it off.
+
 ## Adding a place by hand
 
 Each place is a folder in `content/places/<slug>/`:

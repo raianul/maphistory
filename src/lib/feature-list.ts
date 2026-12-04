@@ -8,6 +8,11 @@ export const FEATURES = {
     description:
       "“আপনার জন্মদিনে কী ঘটেছিল”: the /birthday page, its pop-up on a first visit to the map, and the link in the menu. Each day not searched yet asks Gemini (with Google Search) once. Off: all of it is hidden and no new searches run.",
   },
+  trip: {
+    label: "District trip plans",
+    description:
+      "“ঘুরে দেখুন” in a district's panel: its places as a visit plan (must see, nice to see, extra time) with the route on the map. Gemini (with Google Search) judges each district's places once, and again when they change. Off: the button is hidden and no new judgements run.",
+  },
 } as const satisfies Record<string, { label: string; description: string }>;
 
 export type FeatureKey = keyof typeof FEATURES;

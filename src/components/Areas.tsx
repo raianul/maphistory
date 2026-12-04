@@ -6,6 +6,8 @@ import { areaPath, areaStoryTarget, districtsOf, getDistrict, getDivision, type 
 import type { AreaCountsData, AreaSelection } from "@/lib/area-layers";
 import type { MapPin } from "@/lib/map-pin";
 import { AiPanel } from "./AiPanel";
+import { useFeature } from "./Features";
+import { TripEntry } from "./TripPlan";
 
 const bn = (n: number) => n.toLocaleString("bn-BD", { useGrouping: false });
 
@@ -23,6 +25,7 @@ export function AreaPanel({
   onDivision,
   onPlace,
   onExplore,
+  onTrip,
   onClose,
 }: {
   level: AreaLevel;
@@ -36,8 +39,11 @@ export function AreaPanel({
   onDivision: (slug: string) => void;
   onPlace: (p: MapPin) => void;
   onExplore?: (name: string) => void;
+  /** A district's visit plan ("ঘুরে দেখুন"). */
+  onTrip?: () => void;
   onClose: () => void;
 }) {
+  const trip = useFeature("trip");
   const target = areaStoryTarget(level, slug);
   if (!target) return null;
   return (
@@ -51,7 +57,11 @@ export function AreaPanel({
         level === "division" ? (
           <DivisionDistricts division={slug} counts={counts} onDistrict={onDistrict} />
         ) : (
-          <DistrictPlaces district={slug} pins={pins} onPlace={onPlace} onDivision={onDivision} />
+          <>
+            {/* A plan needs at least two places to choose between. */}
+            {trip && onTrip && (pins?.length ?? 0) >= 2 && <TripEntry name={getDistrict(slug)?.name_bn ?? ""} onOpen={onTrip} />}
+            <DistrictPlaces district={slug} pins={pins} onPlace={onPlace} onDivision={onDivision} />
+          </>
         )
       }
     />
