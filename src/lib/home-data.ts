@@ -273,3 +273,46 @@ async function loadExplore(): Promise<ExploreData> {
 export function exploreData(): Promise<ExploreData> {
   return unstable_cache(loadExplore, ["explore-data-v2"], { tags: [HOME_CACHE_TAG], revalidate: 600 })();
 }
+
+// ── Admin → হোম পেজ ──────────────────────────────────────────────────────────────────────
+
+export type HomeAdminData = {
+  settings: HomeSettings;
+  /** Whether the choices can be saved (the home_page migration has been run). */
+  ready: boolean;
+  /** Whether places can be featured (stories.home_featured exists). */
+  featuredReady: boolean;
+  updated_at?: string;
+  updated_by?: string | null;
+  /** Every published collection, in its own order. */
+  collections: { slug: string; title_bn: string; count: number }[];
+  /** Districts that have a visit plan, most opened first. */
+  districts: { slug: string; name: string }[];
+  /** Places on the map, most opened first, with whether each is featured. */
+  places: { id: string; slug: string; label: string; district: string | null; views: number; featured: boolean }[];
+  /** What the home page shows when nothing is chosen. */
+  defaults: { districts: string[]; pins: string[] };
+};
+
+/** Everything the admin's হোম পেজ section needs (read now, not from the cache). */
+export async function homeAdminData(): Promise<HomeAdminData> {
+  const [saved, places, collections, judged, featuredCheck] = await Promise.all([
+    loadHomeSettings(),
+    mapPlaces(),
+    publishedCollections().catch(() => [] as CollectionCard[]),
+    judgedDistricts().catch(() => [] as string[]),
+    db().from("stories").select("home_featured", { head: true, count: "exact" }).limit(1),
+  ]);
+  const withPlan = new Set(judged.filter((d) => getDistrict(d)));
+  const ranked = rankDistricts(places, withPlan);
+  return {
+    settings: saved.settings,
+    ready: saved.ready,
+    featuredReady: !featuredCheck.error,
+    ...(saved.updated_at ? { updated_at: saved.updated_at, updated_by: saved.updated_by ?? null } : {}),
+    collections: collections.map((c) => ({ slug: c.slug, title_bn: c.title_bn, count: c.count })),
+    districts: ranked.map((slug) => ({ slug, name: getDistrict(slug)!.name_bn })),
+    places: places.map(({ id, slug, label, district, views, featured }) => ({ id, slug, label, district, views, featured })),
+    defaults: { districts: ranked.slice(0, HOME_LIMITS.districts), pins: heroPins(places.map((p) => ({ ...p, featured: false }))).map((p) => p.slug) },
+  };
+}

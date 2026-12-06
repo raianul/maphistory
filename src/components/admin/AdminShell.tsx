@@ -13,7 +13,7 @@ type HomeState = { data: AdminHome | null; error: string | null; reload: () => v
 const HomeContext = createContext<HomeState>({ data: null, error: null, reload: () => {} });
 export const useAdminHome = () => useContext(HomeContext);
 
-type Section = "home" | "places" | "collections" | "events" | "otd" | "post" | "settings";
+type Section = "home" | "places" | "collections" | "events" | "otd" | "post" | "homepage" | "settings";
 
 const SECTIONS: { id: Section; href: string; label: string; icon: string }[] = [
   { id: "home", href: "/admin", label: "Home", icon: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" },
@@ -22,12 +22,14 @@ const SECTIONS: { id: Section; href: string; label: string; icon: string }[] = [
   { id: "events", href: "/admin/events", label: "Events", icon: "M4 6h16M4 12h16M4 18h10" },
   { id: "otd", href: "/admin/events/today", label: "On this day", icon: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4" },
   { id: "post", href: "/admin/events/post", label: "Post", icon: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 15l5-5 4 4 3-3 6 6M15 9h.01" },
+  { id: "homepage", href: "/admin/homepage", label: "হোম পেজ", icon: "M3 5h18v14H3zM3 9h18M7 13h4M7 16h7M14 13h3v3h-3z" },
   { id: "settings", href: "/admin/settings", label: "Settings", icon: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6" },
 ];
 
 function sectionOf(path: string): Section {
   if (path.startsWith("/admin/places")) return "places";
   if (path.startsWith("/admin/settings")) return "settings";
+  if (path.startsWith("/admin/homepage")) return "homepage";
   if (path.startsWith("/admin/collections")) return "collections";
   if (path.startsWith("/admin/events/today")) return "otd";
   if (path.startsWith("/admin/events/post")) return "post";
@@ -121,7 +123,7 @@ export function AdminShell({ email, children }: { email?: string; children: Reac
         <div className="min-w-0 flex-1 pb-[var(--admin-tabbar)]">{children}</div>
 
         {/* Phone tab bar */}
-        <nav aria-label="Admin sections" className="fixed inset-x-0 bottom-0 z-10 grid h-[var(--admin-tabbar)] grid-cols-7 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
+        <nav aria-label="Admin sections" className="fixed inset-x-0 bottom-0 z-10 grid h-[var(--admin-tabbar)] grid-cols-8 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
           {SECTIONS.map((s) => {
             const on = s.id === active;
             return (
