@@ -1156,6 +1156,20 @@ export function PlaceMap({
     setCollPanel(false);
     openAi(pinTarget(p), Math.max(mapRef.current?.getZoom() ?? 15, 15), "collection");
   }
+  // The home page's links: /map?view=collections (the list), /map?view=time (the time map).
+  useEffect(() => {
+    if (!ready) return;
+    const view = new URLSearchParams(window.location.search).get("view");
+    if (view === "collections") queueMicrotask(() => openCollections());
+    else if (view === "time") queueMicrotask(() => openTime());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the map is ready
+  }, [ready]);
+  /** The home page's search (/map?q=…): the search box opens with it. */
+  const [startQuery, setStartQuery] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q")?.trim();
+    if (q) queueMicrotask(() => setStartQuery(q.slice(0, 80)));
+  }, []);
   // A shared link (/?collection=<slug>): open it once the map is ready.
   useEffect(() => {
     if (!ready) return;
@@ -1812,6 +1826,8 @@ export function PlaceMap({
         <SectionNav section={section} onMap={plainMap} onTime={() => openTime()} onCollections={openCollections} onOtd={() => openOtd(null)} />
         <div className="pointer-events-auto w-full min-w-0 md:w-[360px] md:max-w-full md:flex-initial">
           <SearchBox
+            key={startQuery ?? ""}
+            initialQuery={startQuery}
             leading={
               <>
                 <span className="md:hidden">

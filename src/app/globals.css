@@ -95,6 +95,14 @@
     --tabbar-h: calc(4rem + env(safe-area-inset-bottom));
   }
 }
+/* The home page draws its own night header and footer: the site's step aside. */
+:root:has(.home-page) {
+  --header-h: 0px;
+}
+:root:has(.home-page) .site-header,
+:root:has(.home-page) .site-footer {
+  display: none;
+}
 /* The admin draws its own menu (AdminShell): the site header steps aside there too. */
 :root {
   --admin-tabbar: 0px;

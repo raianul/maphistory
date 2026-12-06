@@ -39,6 +39,7 @@ export function SearchBox({
   onOpen,
   leading,
   trailing,
+  initialQuery,
 }: {
   /** A general map result: the map moves there (no story). */
   onPickGeo: (r: GeoResult) => void;
@@ -50,9 +51,11 @@ export function SearchBox({
   leading?: React.ReactNode;
   /** Rendered inside the box at the end (the near-me button). */
   trailing?: React.ReactNode;
+  /** A search to start with (the home page's search box sends it here as /map?q=…): its results open. */
+  initialQuery?: string;
 }) {
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState(initialQuery ?? "");
+  const [open, setOpen] = useState(!!initialQuery);
   const [geo, setGeo] = useState<{ q: string; results: GeoResult[]; error?: boolean } | null>(null);
   const [site, setSite] = useState<{ q: string; hits: SiteHit[] } | null>(null);
   const [active, setActive] = useState(0);
