@@ -19,6 +19,8 @@ export type AiPlace = {
   verifiedAt?: string;
   /** Historical videos about this place, main one first (saved places only; separate from the story). */
   videos?: PlaceVideo[];
+  /** The district it is in (slug), for "বাংলাদেশ › বিভাগ › জেলা" (saved places only). */
+  district?: string;
 };
 
 type DeepPartial<T> = T extends (infer U)[] ? DeepPartial<U>[] : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;

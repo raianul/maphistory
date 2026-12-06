@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { AiPlace } from "@/lib/ai/types";
-import { areaPath, areaStoryTarget, districtsOf, getDistrict, getDivision, type AreaLevel } from "@/lib/bd-areas";
+import { areaPath, areaStoryTarget, districtsOf, getDistrict, getDivision, tripPath, type AreaLevel } from "@/lib/bd-areas";
 import type { AreaCountsData, AreaSelection } from "@/lib/area-layers";
 import type { MapPin } from "@/lib/map-pin";
 import { AiPanel } from "./AiPanel";
@@ -59,7 +59,7 @@ export function AreaPanel({
         ) : (
           <>
             {/* A plan needs at least two places to choose between. */}
-            {trip && onTrip && (pins?.length ?? 0) >= 2 && <TripEntry name={getDistrict(slug)?.name_bn ?? ""} onOpen={onTrip} />}
+            {trip && onTrip && (pins?.length ?? 0) >= 2 && <TripEntry name={getDistrict(slug)?.name_bn ?? ""} href={tripPath(slug)} onOpen={onTrip} />}
             <DistrictPlaces district={slug} pins={pins} onPlace={onPlace} onDivision={onDivision} />
           </>
         )
@@ -87,14 +87,19 @@ function DivisionDistricts({ division, counts, onDistrict }: { division: string;
           const n = counts.districts[d.slug] ?? 0;
           return (
             <li key={d.slug}>
-              <button
-                type="button"
-                onClick={() => onDistrict(d.slug)}
+              {/* A real link (search engines follow it); a tap stays on the map. */}
+              <a
+                href={areaPath("district", d.slug)}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                  e.preventDefault();
+                  onDistrict(d.slug);
+                }}
                 className="flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border border-line px-3 py-2 text-start transition-colors hover:border-accent/40 hover:bg-accent-soft"
               >
                 <span className="font-semibold">{d.name_bn}</span>
                 <span className={`text-micro ${n ? "text-accent" : "text-muted"}`}>{n ? `${bn(n)}টি` : "—"}</span>
-              </button>
+              </a>
             </li>
           );
         })}
@@ -112,7 +117,7 @@ function DistrictPlaces({ district, pins, onPlace, onDivision }: { district: str
   const d = getDistrict(district);
   const division = getDivision(d?.division);
   const sorted = [...(pins ?? [])].sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0) || Number(b.verified) - Number(a.verified));
-  const shown = all ? sorted : sorted.slice(0, FIRST_PLACES);
+  // Every place is in the HTML (as a link search engines follow); past the first few, hidden until "সবগুলো দেখুন".
   return (
     <section className="mt-6" aria-label="এই জেলার জায়গা">
       <h2 className={sectionTitle}>
@@ -134,9 +139,17 @@ function DistrictPlaces({ district, pins, onPlace, onDivision }: { district: str
       ) : (
         <>
           <ul className="flex flex-col gap-1">
-            {shown.map((p) => (
-              <li key={`${p.name}@${p.lat},${p.lng}`}>
-                <button type="button" onClick={() => onPlace(p)} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 py-1.5 text-start transition-colors hover:bg-hover">
+            {sorted.map((p, i) => (
+              <li key={`${p.name}@${p.lat},${p.lng}`} hidden={!all && i >= FIRST_PLACES}>
+                <a
+                  href={p.slug ? `/place/${p.slug}` : "#"}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                    e.preventDefault();
+                    onPlace(p);
+                  }}
+                  className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-2xl px-2 py-1.5 text-start transition-colors hover:bg-hover"
+                >
                   {p.thumb ? (
                     // eslint-disable-next-line @next/next/no-img-element -- a small outside picture (Commons / YouTube)
                     <img src={p.thumb} alt="" className="size-10 shrink-0 rounded-xl bg-hover object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
@@ -149,7 +162,7 @@ function DistrictPlaces({ district, pins, onPlace, onDivision }: { district: str
                     <span className="block truncate font-semibold">{p.label}</span>
                     {p.line && <span className="block truncate text-meta text-muted">{p.line}</span>}
                   </span>
-                </button>
+                </a>
               </li>
             ))}
           </ul>

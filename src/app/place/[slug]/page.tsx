@@ -6,7 +6,7 @@ import { PlaceMap } from "@/components/PlaceMap";
 import { PlaceStory } from "@/components/PlaceStory";
 import { findStoryBySlug, listVideos } from "@/lib/db";
 import { getPlace, getPlaces, SITE } from "@/lib/places";
-import { curatedSeo, jsonLdText, placeJsonLd, seoTitle, shareImage, storySeo } from "@/lib/seo";
+import { curatedSeo, jsonLdText, placeBreadcrumbs, placeJsonLd, seoTitle, shareImage, storySeo } from "@/lib/seo";
 import { isPlaceSlug } from "@/lib/slug";
 
 /*
@@ -71,7 +71,9 @@ export default async function PlacePage({ params }: PageProps<"/place/[slug]">) 
   const { slug } = await params;
   const found = await load(slug);
   if (!found) notFound();
-  const jsonLd = <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(placeJsonLd(found.seo, await shareImage(found.seo))) }} />;
+  // The place, and where it sits (বাংলাদেশ › বিভাগ › জেলা › the place) for search engines.
+  const crumbs = found.story?.district ? placeBreadcrumbs(found.story.district, found.seo.name, slug) : null;
+  const jsonLd = <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText([...placeJsonLd(found.seo, await shareImage(found.seo)), ...(crumbs ? [crumbs] : [])]) }} />;
   if (found.curated) {
     return (
       <>
@@ -91,7 +93,7 @@ export default async function PlacePage({ params }: PageProps<"/place/[slug]">) 
         curated={curatedSlugs()}
         initialAi={{
           target: { name: s.name_bn, lat: s.lat, lng: s.lng, kind: s.kind ?? undefined, slug },
-          place: { id: s.id, slug, story: s.story, image: s.image, model: s.model, status: s.status, verifiedAt: s.verifiedAt, ...(videos.length ? { videos } : {}) },
+          place: { id: s.id, slug, story: s.story, image: s.image, model: s.model, status: s.status, verifiedAt: s.verifiedAt, ...(videos.length ? { videos } : {}), ...(s.district ? { district: s.district } : {}) },
         }}
       />
     </>

@@ -4,6 +4,7 @@
  * share card, for hand-written places and AI map stories alike. Server-side only.
  */
 import type { PlacePage } from "./db";
+import { areaPath, getDistrict, getDivision } from "./bd-areas";
 import { bnYear, ERA_META } from "./format";
 import { SITE } from "./places";
 import type { Place } from "./schema";
@@ -181,6 +182,24 @@ export function placeJsonLd(p: PlaceSeo, image: { url: string }): object[] {
     about: { "@id": `${url}#place` },
   };
   return [place, video];
+}
+
+/** Where a place sits, for search engines: বাংলাদেশ › বিভাগ › জেলা › the place. Null for an unknown district. */
+export function placeBreadcrumbs(district: string, name: string, slug: string): object | null {
+  const d = getDistrict(district);
+  const v = getDivision(d?.division);
+  if (!d || !v) return null;
+  const trail = [
+    { name: "বাংলাদেশ", url: SITE.url },
+    { name: `${v.name_bn} বিভাগ`, url: `${SITE.url}${areaPath("division", v.slug)}` },
+    { name: `${d.name_bn} জেলা`, url: `${SITE.url}${areaPath("district", d.slug)}` },
+    { name, url: pageUrl(slug) },
+  ];
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: trail.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.url })),
+  };
 }
 
 /** JSON for a <script type="application/ld+json">: "<" escaped so text can't close the tag. */

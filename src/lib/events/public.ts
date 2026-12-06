@@ -224,6 +224,30 @@ export function publicEvent(slug: string): Promise<PublicEvent | null> {
   return unstable_cache(() => loadEvent(slug), ["public-event", slug], { tags: [EVENTS_CACHE_TAG], revalidate: 600 })();
 }
 
+/** Every published event with a page (/event/<slug>) and its days (MM-DD), for the sitemap and the day pages. */
+export type EventPageRef = { slug: string; updated_at: string; days: string[] };
+
+async function loadEventPages(): Promise<EventPageRef[]> {
+  const { data: evs, error } = await db().from("historical_events").select("id,slug,updated_at,lat,lng").eq("status", "published").limit(5000);
+  if (error) throw new Error(`Database: ${error.message}`);
+  const shown = ((evs ?? []) as { id: string; slug: string; updated_at: string; lat: number | null; lng: number | null }[]).filter(visible);
+  if (!shown.length) return [];
+  const { data: dates } = await db().from("historical_event_dates").select("event_id,month,day").eq("status", "published").in("event_id", shown.map((e) => e.id));
+  const days = new Map<string, Set<string>>();
+  for (const d of (dates ?? []) as { event_id: string; month: number; day: number }[]) days.set(d.event_id, (days.get(d.event_id) ?? new Set()).add(md(d.month, d.day)));
+  return shown.map((e) => ({ slug: e.slug, updated_at: e.updated_at, days: [...(days.get(e.id) ?? [])].sort() }));
+}
+
+/** Published events with their days (cached; cleared with the other event caches). */
+export function eventPages(): Promise<EventPageRef[]> {
+  return unstable_cache(loadEventPages, ["event-pages"], { tags: [EVENTS_CACHE_TAG], revalidate: 3600 })();
+}
+
+/** The days of the year (MM-DD) that have at least one published event, in order. */
+export async function eventDays(): Promise<string[]> {
+  return [...new Set((await eventPages()).flatMap((e) => e.days))].sort();
+}
+
 /** An event that happened at (or passed through) a place: for the place panel's "এখানে যা ঘটেছিল". */
 export type EventNearby = {
   slug: string;

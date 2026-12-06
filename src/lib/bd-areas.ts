@@ -49,6 +49,15 @@ export function areaFromPath(path: string): { level: AreaLevel; slug: string } |
   return (level === "division" ? getDivision(m[2]) : getDistrict(m[2])) ? { level, slug: m[2] } : null;
 }
 
+/** A district's visit plan: /district/<slug>/trip. */
+export const tripPath = (slug: string) => `/district/${slug}/trip`;
+
+/** The district of a visit plan's address ("/district/bagerhat/trip"), or null. */
+export function tripFromPath(path: string): { level: "district"; slug: string } | null {
+  const m = path.match(/^\/district\/([a-z-]+)\/trip\/?$/);
+  return m && getDistrict(m[1]) ? { level: "district", slug: m[1] } : null;
+}
+
 /**
  * The story a division or district opens: always the same name, kind and spot, so it is written
  * once, saved, and found again by the usual lookup (like a pin's story).

@@ -43,6 +43,7 @@ type Row = {
   model: string | null;
   views: number;
   verified_at?: string | null;
+  district?: string | null;
 };
 
 const toStored = (r: Row): StoredStory => ({
@@ -54,6 +55,7 @@ const toStored = (r: Row): StoredStory => ({
   model: r.model ?? "",
   views: r.views,
   ...(r.status === "verified" && r.verified_at ? { verifiedAt: r.verified_at } : {}),
+  ...(r.district ? { district: r.district } : {}),
 });
 
 /**
@@ -74,7 +76,7 @@ export async function findStory(t: StoryTarget): Promise<StoredStory | undefined
   const r = matchRadius(t.kind);
   const { data, error } = await db()
     .from("stories")
-    .select("id,slug,status,story,image,model,views,verified_at,lat,lng")
+    .select("id,slug,status,story,image,model,views,verified_at,lat,lng,district")
     .eq("name_bn", norm(t.name))
     .gte("lat", t.lat - r)
     .lte("lat", t.lat + r)
@@ -353,6 +355,7 @@ export type PlacePage = StoredStory & {
   show_on_map: boolean;
   verified_at: string | null;
   updated_at: string;
+  district?: string;
 };
 
 /** Refreshes a story's page (/place/<slug>) after an admin change. Server-side only. */
@@ -367,7 +370,7 @@ export async function refreshPlacePage(storyId: string): Promise<void> {
 export async function findStoryBySlug(slug: string): Promise<PlacePage | undefined> {
   let { data, error } = await db()
     .from("stories")
-    .select("id,slug,status,story,image,model,views,name_bn,lat,lng,kind,show_on_map,verified_at,updated_at")
+    .select("id,slug,status,story,image,model,views,name_bn,lat,lng,kind,show_on_map,verified_at,updated_at,district")
     .eq("slug", slug)
     .neq("status", "hidden")
     .maybeSingle();
@@ -377,8 +380,8 @@ export async function findStoryBySlug(slug: string): Promise<PlacePage | undefin
   }
   if (error) throw new Error(`Database: ${error.message}`);
   if (!data) return undefined;
-  const r = data as Row & { name_bn: string; lat: number; lng: number; kind: string | null; show_on_map?: boolean; verified_at: string | null; updated_at: string };
-  return { ...toStored(r), slug, name_bn: r.name_bn, lat: r.lat, lng: r.lng, kind: r.kind, show_on_map: !!r.show_on_map, verified_at: r.verified_at, updated_at: r.updated_at };
+  const r = data as Row & { name_bn: string; lat: number; lng: number; kind: string | null; show_on_map?: boolean; verified_at: string | null; updated_at: string; district?: string | null };
+  return { ...toStored(r), slug, name_bn: r.name_bn, lat: r.lat, lng: r.lng, kind: r.kind, show_on_map: !!r.show_on_map, verified_at: r.verified_at, updated_at: r.updated_at, ...(r.district ? { district: r.district } : {}) };
 }
 
 /** Every place with a page, for the sitemap: its address, last change, and whether it is pinned. */

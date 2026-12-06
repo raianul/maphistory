@@ -135,14 +135,15 @@ const inFlight = new Map<string, Promise<Judgement[]>>();
  * when the district's places change; a failed new judgement falls back to the last one (places
  * added since count as "extra time"). Throws only when there is nothing to show.
  */
-export async function tripData(district: string, deps: { ask?: (prompt: string) => Promise<string> } = {}): Promise<TripData> {
+export async function tripData(district: string, deps: { ask?: (prompt: string) => Promise<string>; /** false: only what is saved, never a new AI call (page renders, crawlers). */ judge?: boolean } = {}): Promise<TripData> {
   const d = getDistrict(district);
   if (!d) throw new Error("No such district");
   const places = await districtPlaces(district);
   const key = placesKey(places);
   const old = places.length ? await saved(district) : null;
   let judgements = old?.key === key ? old.judgements : null;
-  if (!judgements && places.length >= 2) {
+  if (!judgements && deps.judge === false) judgements = old?.judgements ?? null;
+  if (!judgements && places.length >= 2 && deps.judge !== false) {
     let job = inFlight.get(district);
     if (!job) {
       job = judgePlaces(d.name_bn, places, deps.ask).then(async (j) => {
@@ -180,4 +181,18 @@ export async function tripData(district: string, deps: { ask?: (prompt: string) 
     };
   });
   return { district, places: list, generated_at: new Date().toISOString() };
+}
+
+/** A district's plan as saved, never judged now: null when it has none yet (or too few places). */
+export async function savedTripData(district: string): Promise<TripData | null> {
+  const data = await tripData(district, { judge: false });
+  // Nothing judged: every place would show as "extra time".
+  return data.places.length >= 2 && data.places.some((p) => p.tier === "must" && p.rank < 1000) ? data : null;
+}
+
+/** Districts that have a saved plan, for the sitemap. */
+export async function judgedDistricts(): Promise<string[]> {
+  const { data, error } = await db().from("district_trips").select("district");
+  if (error) return [];
+  return (data ?? []).map((r) => r.district as string);
 }

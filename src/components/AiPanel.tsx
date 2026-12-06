@@ -28,6 +28,7 @@ type View = {
   verifiedAt?: string;
   videos?: AiPlace["videos"];
   slug?: string;
+  district?: string;
   done: boolean;
   error?: string;
 };
@@ -78,7 +79,7 @@ export function AiPanel({
   const key = `${target.name}@${target.lat},${target.lng}`;
   const [view, setView] = useState<View | null>(() =>
     initial
-      ? { key, story: initial.story, image: initial.image, model: initial.model, id: initial.id, status: initial.status, verifiedAt: initial.verifiedAt, videos: initial.videos, slug: initial.slug, done: true }
+      ? { key, story: initial.story, image: initial.image, model: initial.model, id: initial.id, status: initial.status, verifiedAt: initial.verifiedAt, videos: initial.videos, slug: initial.slug, district: initial.district, done: true }
       : null,
   );
   const onSlugRef = useRef(onSlug);
@@ -138,6 +139,7 @@ export function AiPanel({
                 verifiedAt: event.place.verifiedAt,
                 videos: event.place.videos,
                 slug: event.place.slug,
+                district: event.place.district,
                 done: true,
               });
               if (event.place.slug) onSlugRef.current?.(event.place.slug);
@@ -188,6 +190,7 @@ export function AiPanel({
           status={current.status}
           verifiedAt={current.verifiedAt}
           videos={current.videos}
+          district={current.district}
           // What was already written stays; the notice sits under the header.
           notice={current.error ? <ErrorNotice message={current.error} onRetry={retry} /> : undefined}
         />

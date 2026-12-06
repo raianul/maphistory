@@ -218,11 +218,15 @@ function ShareButton() {
 }
 
 /** In the district's panel: the way into its visit plan. */
-export function TripEntry({ name, onOpen }: { name: string; onOpen: () => void }) {
+export function TripEntry({ name, href, onOpen }: { name: string; /** The plan's own page, for search engines and new tabs. */ href: string; onOpen: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onOpen}
+    <a
+      href={href}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        onOpen();
+      }}
       className="mt-6 flex w-full items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-start transition-colors hover:bg-accent-soft-hover"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-on-accent" aria-hidden>
@@ -239,6 +243,6 @@ export function TripEntry({ name, onOpen }: { name: string; onOpen: () => void }
       <span className="text-accent" aria-hidden>
         →
       </span>
-    </button>
+    </a>
   );
 }

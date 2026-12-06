@@ -6,7 +6,7 @@ import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, Marker } from "ma
 import "maplibre-gl/dist/maplibre-gl.css";
 import { pinTarget, type MapPin } from "@/lib/map-pin";
 import { BANGLADESH_ONLY, bangladeshShape, BD_BOUNDS, BD_MIN_ZOOM, inRegion, MAX_BOUNDS, outsideMask } from "@/lib/region";
-import { areaFromPath, areaPath, boundsOf, getDistrict, getDivision, type AreaLevel } from "@/lib/bd-areas";
+import { areaFromPath, areaPath, boundsOf, getDistrict, getDivision, tripFromPath, tripPath, type AreaLevel } from "@/lib/bd-areas";
 import type { AreaFeature } from "@/lib/bd-area-shapes";
 import { addAreaLayers, AREA_HIT_LAYER, AREA_LAYER_RE, areaAt, NO_AREA, showAreas, type AreaCountsData, type AreaSelection } from "@/lib/area-layers";
 import { AreaPanel, AreaTrail } from "./Areas";
@@ -44,6 +44,8 @@ const TIP_KEY = "jg-tip-seen";
 const NO_COUNTS: AreaCountsData = { divisions: {}, districts: {} };
 /** A visit plan not loaded yet (one object, so it doesn't count as a change on every render). */
 const TRIP_LOADING: TripState = { status: "loading" };
+/** The time a visit plan opens with: a whole day. */
+const DEFAULT_BUDGET: Budget = "day";
 /** Pins on the map, each place once (a district's own list and the squares overlap). */
 const pinKey = (p: MapPin) => `${p.name}@${p.lat},${p.lng}`;
 
@@ -107,7 +109,14 @@ export function PlaceMap({
   curated = [],
   initialAi,
   initialArea,
-}: { curated?: string[]; initialAi?: { target: AiTarget; place: AiPlace }; initialArea?: { level: AreaLevel; slug: string; story?: AiPlace } } = {}) {
+  initialTrip,
+}: {
+  curated?: string[];
+  initialAi?: { target: AiTarget; place: AiPlace };
+  initialArea?: { level: AreaLevel; slug: string; story?: AiPlace; pins?: MapPin[] };
+  /** A district's visit plan open (/district/<slug>/trip), with its saved places when there are any. */
+  initialTrip?: { district: string; budget?: Budget; places?: TripPlace[] };
+} = {}) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const userMarker = useRef<Marker | null>(null);
@@ -162,11 +171,13 @@ export function PlaceMap({
   const [timePlaying, setTimePlaying] = useState(false);
   // ── "ঘুরে দেখুন": a district's visit plan ─────────────────────────────────────────────────
   /** The district whose plan is on the map, and the time the visitor has. */
-  const [trip, setTrip] = useState<{ district: string; budget: Budget } | null>(null);
+  const [trip, setTrip] = useState<{ district: string; budget: Budget } | null>(() => (initialTrip ? { district: initialTrip.district, budget: initialTrip.budget ?? DEFAULT_BUDGET } : null));
   /** Its panel is open (it steps aside while one of its places is open). */
-  const [tripOpen, setTripOpen] = useState(false);
+  const [tripOpen, setTripOpen] = useState(!!initialTrip);
   /** Each district's places with the AI's judgement, once loaded (by slug). */
-  const [tripStates, setTripStates] = useState<Record<string, TripState>>({});
+  const [tripStates, setTripStates] = useState<Record<string, TripState>>(() =>
+    initialTrip?.places ? { [initialTrip.district]: { status: "ready", places: initialTrip.places } } : {},
+  );
   /** The visitor's position, when the plan starts from it. */
   const [tripStart, setTripStart] = useState<{ lat: number; lng: number } | null>(null);
   const [tripLocating, setTripLocating] = useState(false);
@@ -197,7 +208,7 @@ export function PlaceMap({
     areaRef.current = area;
   });
   /** The chosen area's panel (its story, and what is inside it) is open. */
-  const [areaInfo, setAreaInfo] = useState(!!initialArea);
+  const [areaInfo, setAreaInfo] = useState(!!initialArea && !initialTrip);
   /** The saved story that came with the page, shown at once for that area. */
   const areaPreload = useRef(initialArea?.story ? { key: `${initialArea.level}:${initialArea.slug}`, place: initialArea.story } : null);
   /** How many places each division and district has. */
@@ -205,7 +216,10 @@ export function PlaceMap({
   /** The shapes (loaded with the map) and the point-in-district test that comes with them. */
   const shapes = useRef<{ features: AreaFeature[]; districtAt: (lat: number, lng: number) => string | undefined } | null>(null);
   /** Each district's places, once loaded (by slug): coming back to one is free. */
-  const [districtPins, setDistrictPins] = useState<Record<string, MapPin[]>>({});
+  // A district's page brings its places along (they are in its HTML, as links).
+  const [districtPins, setDistrictPins] = useState<Record<string, MapPin[]>>(() =>
+    initialArea?.level === "district" && initialArea.pins ? { [initialArea.slug]: initialArea.pins } : {},
+  );
 
   // ── Pins, square by square ──────────────────────────────────────────────────────────────
   /** Squares already loaded (key "z/x/y" → its pins), or in flight. Kept for the visit: panning back is free. */
@@ -615,7 +629,7 @@ export function PlaceMap({
       const quiet = quietPop.current;
       quietPop.current = false;
       const params = new URLSearchParams(window.location.search);
-      const areaHere = areaFromPath(window.location.pathname);
+      const areaHere = areaFromPath(window.location.pathname) ?? tripFromPath(window.location.pathname);
       const at = params.get("at")?.split(",").map(Number);
       const name = params.get("place");
       const slug = window.location.pathname.match(/^\/place\/([^/]+)/)?.[1];
@@ -984,7 +998,7 @@ export function PlaceMap({
       setTripStart(null);
       setTripNote(null);
     }
-    setTrip({ district, budget: budget ?? trip?.budget ?? "half" });
+    setTrip({ district, budget: budget ?? trip?.budget ?? DEFAULT_BUDGET });
     setTripOpen(true);
     const st = tripStates[district];
     if (!st || st.status === "error") loadTrip(district);
@@ -999,11 +1013,11 @@ export function PlaceMap({
   }
   /** Closes the plan: back to the district, its own address. */
   function closeTrip() {
+    const district = trip?.district;
     endTrip();
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("trip")) {
-      url.searchParams.delete("trip");
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    const here = window.location.pathname;
+    if (district && (tripFromPath(here) || new URLSearchParams(window.location.search).has("trip"))) {
+      window.history.replaceState(window.history.state, "", withCampaign(areaPath("district", district)));
     }
   }
   /** "আমার অবস্থান থেকে": the plan starts where the visitor is, when they are in or near the district. */
@@ -1036,22 +1050,30 @@ export function PlaceMap({
   useEffect(() => {
     tripPickRef.current = pickTripPlace;
   });
-  // The plan's address: /district/<slug>?trip=<time>, so it can be shared (not while a place is open: that has its own).
+  // The plan's address: /district/<slug>/trip (another time than a whole day: ?time=half), so it
+  // can be shared and found (not while a place is open: that has its own).
   useEffect(() => {
     if (!trip) return;
     const here = window.location.pathname;
-    if (here !== "/" && !areaFromPath(here)) return;
-    const url = `${areaPath("district", trip.district)}?trip=${trip.budget}`;
+    if (here !== "/" && !areaFromPath(here) && !tripFromPath(here)) return;
+    const url = `${tripPath(trip.district)}${trip.budget === DEFAULT_BUDGET ? "" : `?time=${trip.budget}`}`;
     if (here + window.location.search !== url) window.history.replaceState(window.history.state, "", withCampaign(url));
   }, [trip, aiTarget]);
-  // A shared link (/district/bagerhat?trip=day): that plan, at once.
+  // The plan's page (/district/bagerhat/trip?time=half) or an older link (/district/bagerhat?trip=day):
+  // that time, and the places when the page had none saved yet.
   useEffect(() => {
     if (!ready) return;
-    const ar = areaFromPath(window.location.pathname);
     const p = new URLSearchParams(window.location.search);
-    if (ar?.level === "district" && p.has("trip")) {
-      const b = p.get("trip");
-      queueMicrotask(() => openTrip(ar.slug, isBudget(b) ? b : undefined));
+    const onPage = tripFromPath(window.location.pathname);
+    const old = areaFromPath(window.location.pathname);
+    const b = p.get("time") ?? p.get("trip");
+    if (onPage) {
+      queueMicrotask(() => {
+        if (isBudget(b)) setTrip((t) => (t ? { ...t, budget: b } : t));
+        if (!tripStates[onPage.slug]) loadTrip(onPage.slug);
+      });
+    } else if (old?.level === "district" && p.has("trip")) {
+      queueMicrotask(() => openTrip(old.slug, isBudget(b) ? b : undefined));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the map is ready
   }, [ready]);

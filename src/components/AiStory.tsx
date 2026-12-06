@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
+import { areaPath, getDistrict, getDivision } from "@/lib/bd-areas";
 import { OPEN_EVENT } from "./PlaceLink";
 import { SocialLinks } from "./SocialLinks";
 import { ERA_META, periodDisplay, periodStart, readableText } from "@/lib/format";
@@ -49,6 +51,7 @@ export function AiStory({
   videos = [],
   notice,
   extra,
+  district,
 }: {
   story: PartialStory;
   image?: AiPlace["image"];
@@ -71,6 +74,8 @@ export function AiStory({
   notice?: React.ReactNode;
   /** Shown just before the story's tabs (a division's districts, a district's places). */
   extra?: React.ReactNode;
+  /** The district it is in (slug): "বাংলাদেশ › বিভাগ › জেলা" above the name, linking up. */
+  district?: string;
 }) {
   const hasVideo = videos.length > 0;
   // Periods of either format; once complete, in chronological order. While streaming they keep
@@ -258,6 +263,7 @@ export function AiStory({
     <article className="pb-16">
       {/* A. Name, where, and what it is (status, era, kind, when) as chips. */}
       <header className="pt-1">
+        {district && <PlaceTrail district={district} />}
         <h1 className="text-display font-bold tracking-tight text-balance">{name}</h1>
         {/* Reserved height, so the line arriving doesn't push the story down. */}
         <p className="mt-1 min-h-[1.25rem] text-meta text-muted">
@@ -349,6 +355,24 @@ export function AiStory({
 }
 
 /** The first chip: being written, or made with AI (the same for every place). */
+/** "খুলনা বিভাগ › বাগেরহাট জেলা": where a place is, each step its page (the map follows the link). */
+function PlaceTrail({ district }: { district: string }) {
+  const d = getDistrict(district);
+  const v = getDivision(d?.division);
+  if (!d || !v) return null;
+  return (
+    <nav aria-label="অবস্থান" className="mb-1 flex flex-wrap items-center gap-1.5 text-meta text-muted">
+      <Link href={areaPath("division", v.slug)} className="hover:text-accent hover:underline">
+        {v.name_bn} বিভাগ
+      </Link>
+      <span aria-hidden>›</span>
+      <Link href={areaPath("district", d.slug)} className="hover:text-accent hover:underline">
+        {d.name_bn} জেলা
+      </Link>
+    </nav>
+  );
+}
+
 function StatusChip({ streaming }: { streaming: boolean }) {
   const chip = "flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-meta font-semibold";
   if (streaming) {

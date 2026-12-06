@@ -8,7 +8,8 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { PlaceMap } from "@/components/PlaceMap";
 import { areaPath, areaStoryTarget, areaTitle, districtsOf, getDistrict, getDivision, type AreaLevel } from "./bd-areas";
-import { findStory } from "./db";
+import { findStory, listMapPins } from "./db";
+import type { TripData } from "./trip-plan";
 import { getPlaces, SITE } from "./places";
 
 const load = cache(async (level: AreaLevel, slug: string) => {
@@ -45,20 +46,30 @@ export async function areaMetadata(level: AreaLevel, slug: string): Promise<Meta
   };
 }
 
-export async function AreaPage({ level, slug }: { level: AreaLevel; slug: string }) {
+/** A district's places on the map, in the page's HTML (its panel lists them as links). */
+const districtPins = cache(async (slug: string) => listMapPins({ district: slug }, 2000).catch(() => []));
+
+/**
+ * @param trip the district's visit plan open (/district/<slug>/trip), with its saved judgement
+ *   when there is one (null: none yet, the browser asks for it).
+ */
+export async function AreaPage({ level, slug, trip }: { level: AreaLevel; slug: string; trip?: { data: TripData | null } }) {
   const found = await load(level, slug);
   if (!found) notFound();
   const { area, story } = found;
+  const pins = level === "district" ? await districtPins(slug) : undefined;
   return (
     <>
-      <h1 className="sr-only">{areaTitle(level, area)}</h1>
+      <h1 className="sr-only">{trip ? `${area.name_bn} ঘুরে দেখা` : areaTitle(level, area)}</h1>
       <PlaceMap
         curated={getPlaces().map((p) => p.slug)}
         initialArea={{
           level,
           slug,
+          ...(pins ? { pins } : {}),
           ...(story ? { story: { id: story.id, slug: story.slug, story: story.story, image: story.image, model: story.model, status: story.status, verifiedAt: story.verifiedAt } } : {}),
         }}
+        {...(trip ? { initialTrip: { district: slug, ...(trip.data ? { places: trip.data.places } : {}) } } : {})}
       />
     </>
   );
