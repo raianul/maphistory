@@ -86,11 +86,17 @@ const LOOKUP_BUDGET_MS = 90_000;
 const ASK_TIMEOUT_MS = 60_000;
 const ask = (prompt: string) => askGemini(prompt, { timeoutMs: ASK_TIMEOUT_MS });
 
+/**
+ * Map results that only share the place's name: a bus stop, shop, road or office called "Nilgiri" is
+ * not the hill. Skipped, so the place itself (or the AI's spot, marked approximate) is used.
+ */
+const NAMESAKE = /^(highway|shop|public_transport|office|craft|route)=|^railway=(?!station)|^amenity=(bus_station|parking|fuel|restaurant|cafe|fast_food|bank|atm|pharmacy)$/;
+
 /** The place's real location: an OpenStreetMap result near the AI's guess (or the best match). */
 async function locate(p: z.infer<typeof RawPlace>, search: typeof searchPlaces): Promise<GeoResult | undefined> {
   const guess = p.lat !== undefined && p.lng !== undefined && inRegion(p.lat, p.lng) ? { lat: p.lat, lng: p.lng } : undefined;
   for (const q of [p.name_en, p.name_bn].filter(Boolean)) {
-    const results = (await search(q)) ?? [];
+    const results = ((await search(q)) ?? []).filter((r) => !NAMESAKE.test(r.kind));
     if (!results.length) continue;
     if (!guess) return results[0];
     const near = results.map((r) => ({ r, d: km(r, guess) })).sort((a, b) => a.d - b.d)[0];
@@ -204,12 +210,38 @@ Reply with ONLY this JSON, nothing else:
 {"places":[{"name_bn":"...","name_en":"...","note_bn":"...","lat":23.7,"lng":90.4}]}`;
 }
 
-/** The area's meaningful places, checked (see resolvePlaces). Nothing is saved here. */
+/**
+ * "Suggest with AI → Places to visit": the area's famous natural landmarks (hills, lakes,
+ * waterfalls, beaches…), which the historical list leaves out but visitors go for. Each still gets
+ * its story (its name, its people, its past) like any place. Same answer shape as areaPrompt.
+ */
+export function naturePrompt(area: string): string {
+  return `You are a careful geographer and travel writer of Bangladesh, choosing places for "Place & Past", a Bangla map where every place has a story.
+
+The area: "${area}" (in Bangladesh).
+
+Using Google Search, list up to 12 REAL, well-known natural landmarks in or right around this area that visitors go to see: hills and peaks, lakes, waterfalls, rivers and river spots, beaches, islands, forests, haors and wetlands, tea gardens, viewpoints. Rules:
+1. Each must be a named physical place a person can visit, inside present-day Bangladesh, and really exist (found on Wikipedia, Banglapedia, a government or Bangladesh Parjatan page, or a major newspaper). Never invent one.
+2. Leave out hotels, resorts, restaurants, amusement parks and anything built only for tourists, and places that are only historical buildings (those are listed separately).
+3. name_en: its usual English name, as on Wikipedia or OpenStreetMap (it will be searched on OpenStreetMap). name_bn: its usual Bangla name.
+4. note_bn: one short Bangla sentence (at most 20 words) on what it is and what makes it special.
+5. lat and lng: your best estimate of its location, in decimal degrees.
+6. Most visited first.
+
+Reply with ONLY this JSON, nothing else:
+{"places":[{"name_bn":"...","name_en":"...","note_bn":"...","lat":22.2,"lng":92.2}]}`;
+}
+
+/** What "Suggest with AI" looks for: places of historical meaning, or natural landmarks people visit. */
+export type SuggestMode = "history" | "nature";
+
+/** The area's meaningful places (or its natural landmarks), checked (see resolvePlaces). Nothing is saved here. */
 export async function suggestPlaces(
   area: string,
   deps: { ask?: (prompt: string) => Promise<string>; search?: typeof searchPlaces } = {},
+  mode: SuggestMode = "history",
 ): Promise<{ places: DraftPlace[]; dropped: { name: string; reason: string }[] }> {
-  const text = await (deps.ask ?? ask)(areaPrompt(area));
+  const text = await (deps.ask ?? ask)(mode === "nature" ? naturePrompt(area) : areaPrompt(area));
   const parsed = z.object({ places: z.array(z.unknown()).max(20).catch([]) }).safeParse(extractJson(text));
   if (!parsed.success) throw new Error("Could not read the AI's answer. Try again.");
   return resolvePlaces(parsed.data.places, deps.search ?? searchPlaces);

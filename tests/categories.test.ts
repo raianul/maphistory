@@ -5,6 +5,18 @@ import { smallPicture } from "../src/lib/db";
 describe("place categories", () => {
   const g = (kind_bn?: string, era?: string) => guessCategories({ kind_bn, era });
 
+  it("knows natural landmarks, as whole words", () => {
+    for (const k of ["পাহাড়", "পাহাড় চূড়া", "হ্রদ", "কৃত্রিম লেক", "জলপ্রপাত", "ঝরনা", "সমুদ্রসৈকত", "দ্বীপ", "ম্যানগ্রোভ বন", "জলাবন", "হাওর", "উপত্যকা", "Waterfall"]) {
+      expect(g(k), k).toEqual(["nature"]);
+    }
+    // A tea garden is nature, not a park too.
+    expect(g("চা-বাগান")).toEqual(["nature"]);
+    // Not nature: a building (ভবন), Paharpur's monastery, a collectorate.
+    expect(g("ঐতিহাসিক ভবন")).toEqual(["building"]);
+    expect(g("পাহাড়পুর বৌদ্ধ বিহার")).not.toContain("nature");
+    expect(g("কালেক্টরেট ভবন")).not.toContain("nature");
+  });
+
   it("guesses from the story's kind", () => {
     expect(g("মসজিদ")).toEqual(["mosque"]);
     expect(g("হিন্দু মন্দির")).toEqual(["temple"]);

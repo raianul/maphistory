@@ -64,7 +64,7 @@ export function tripPrompt(districtBn: string, places: PlaceRow[]): string {
     const about = (p.summary ?? "").replace(/\s+/g, " ").slice(0, 220);
     return `${i + 1}. ${p.label?.trim() || p.name_bn}${what ? ` (${what})` : ""}${about ? `: ${about}` : ""}`;
   });
-  return `You are planning a visit to ${districtBn} district, Bangladesh, for "Place & Past", a Bangla map of the history of places. A visitor has come to this district and wants to see its historical places. These are the places on our map in this district (number, name, what it is, summary):
+  return `You are planning a visit to ${districtBn} district, Bangladesh, for "Place & Past", a Bangla map of the history of places. A visitor has come to this district and wants to see what it is known for: its historical places and its famous natural landmarks alike. These are the places on our map in this district (number, name, what it is, summary):
 
 ${lines.join("\n")}
 

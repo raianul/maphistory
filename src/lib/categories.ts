@@ -19,6 +19,14 @@ export const CATEGORIES = [
   { id: "museum", bn: "জাদুঘর", en: "Museums", match: /জাদুঘর|যাদুঘর|সংগ্রহশালা|museum/i },
   { id: "education", bn: "স্কুল ও বিশ্ববিদ্যালয়", en: "Schools & universities", match: /বিদ্যাল|কলেজ|স্কুল|মাদ্রাসা|শিক্ষা প্রতিষ্ঠান|university|college|school|madrasa/i },
   { id: "park", bn: "পার্ক ও উদ্যান", en: "Parks & gardens", match: /উদ্যান|পার্ক(?![\u0980-\u09FF])|বাগান(?![\u0980-\u09FF])|ময়দান|\bpark\b|garden/i },
+  // Natural landmarks: whole words only (বন is not ভবন, পাহাড় is not পাহাড়পুর, লেক is not কালেক্টরেট).
+  {
+    id: "nature",
+    bn: "প্রকৃতি",
+    en: "Nature",
+    match:
+      /(?<![ঀ-৿])(পাহাড়|পর্বত|টিলা|চূড়া|উপত্যকা|হ্রদ|লেক|ঝরনা|ঝর্ণা|জলপ্রপাত|নদী|সৈকত|সমুদ্রসৈকত|দ্বীপ|বন|অরণ্য|জলাবন|বনাঞ্চল|হাওর|জলাভূমি|চা-বাগান|চা বাগান)(?![ঀ-৿])|\b(hills?|peak|mountain|valley|lake|waterfalls?|falls|river|beach|island|forest|haor|wetland|tea (garden|estate))\b/i,
+  },
   { id: "stadium", bn: "স্টেডিয়াম", en: "Stadiums", match: /স্টেডিয়াম|ক্রীড়া|খেলার মাঠ|stadium|sports/i },
   { id: "language", bn: "ভাষা আন্দোলন", en: "Language Movement", match: /ভাষা আন্দোলন|ভাষা-আন্দোলন|শহীদ মিনার|১৯৫২|1952|language movement|shaheed minar/i },
   { id: "liberation", bn: "মুক্তিযুদ্ধ", en: "1971", match: /মুক্তিযুদ্ধ|স্মৃতিসৌধ|বধ্যভূমি|liberation war|1971|১৯৭১/i },
@@ -33,7 +41,7 @@ export const CATEGORY_GROUPS: { bn: string; ids: CategoryId[] }[] = [
   { bn: "ঐতিহ্য ও প্রত্নতত্ত্ব", ids: ["zamindar", "fort", "archaeology"] },
   { bn: "শহর ও স্থাপত্য", ids: ["building", "government", "education", "hospital", "museum", "stadium"] },
   { bn: "ইতিহাসের ঘটনা", ids: ["language", "liberation"] },
-  { bn: "প্রকৃতি", ids: ["park"] },
+  { bn: "প্রকৃতি", ids: ["nature", "park"] },
 ];
 
 /** Stored in the admin's override when an editor says "no category" (the guess was wrong). */
@@ -59,7 +67,8 @@ export function guessCategories(s: { kind_bn?: string | null; era?: string | nul
   if (!text) return [];
   const hits = MATCHERS.filter((m) => m.re.test(text)).map((m) => m.id);
   // A জমিদার বাড়ি is not also a palace, a সরকারি ভবন is not also a landmark building, a stadium not a park.
-  const over: [CategoryId, CategoryId][] = [["zamindar", "fort"], ["government", "building"], ["stadium", "park"]];
+  // A tea garden (চা-বাগান) is nature, not a park too.
+  const over: [CategoryId, CategoryId][] = [["zamindar", "fort"], ["government", "building"], ["stadium", "park"], ["nature", "park"]];
   return hits.filter((c) => !over.some(([wins, loses]) => c === loses && hits.includes(wins)));
 }
 

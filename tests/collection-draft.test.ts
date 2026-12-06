@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaPrompt, draftCollection, resolvePlaces, suggestPlaces } from "../src/lib/collection-draft";
+import { areaPrompt, draftCollection, naturePrompt, resolvePlaces, suggestPlaces } from "../src/lib/collection-draft";
 import type { GeoResult } from "../src/lib/geocode";
 import { parseLatLng } from "../src/lib/format";
 
@@ -57,6 +57,29 @@ describe("Suggest places with AI (an area)", () => {
     const d = await suggestPlaces("Old Dhaka", { ask: async () => answer, search });
     expect(d.places.map((p) => p.name_en)).toEqual(["Ahsan Manzil", "Star Mosque"]);
     expect(d.dropped).toHaveLength(2);
+  });
+
+  it("asks for natural landmarks in 'places to visit' mode, checked the same way", async () => {
+    let asked = "";
+    const d = await suggestPlaces("Bandarban", { ask: async (p) => ((asked = p), answer), search }, "nature");
+    expect(naturePrompt("Bandarban")).toContain('"Bandarban"');
+    expect(asked).toContain("natural landmarks");
+    expect(asked).not.toContain("historian");
+    expect(d.places.map((p) => p.name_en)).toEqual(["Ahsan Manzil", "Star Mosque"]);
+  });
+
+  it("skips a bus stop or shop that only shares the name", async () => {
+    const hill = JSON.stringify({ places: [{ name_bn: "নীলগিরি", name_en: "Nilgiri", note_bn: "পাহাড়।", lat: 21.91, lng: 92.33 }] });
+    const namesakes = async (): Promise<GeoResult[]> => [
+      { name: "Nilgiri", context: "Bandarban", lat: 21.9, lng: 92.32, kind: "highway=bus_stop" },
+      { name: "Nilgiri", context: "Bandarban", lat: 21.905, lng: 92.33, kind: "shop=yes" },
+      { name: "Nilgiri", context: "Bandarban", lat: 21.912, lng: 92.331, kind: "natural=peak" },
+    ];
+    const d = await suggestPlaces("Bandarban", { ask: async () => hill, search: namesakes }, "nature");
+    expect(d.places[0]).toMatchObject({ kind: "natural=peak", approximate: false });
+    const onlyShop = async (): Promise<GeoResult[]> => [{ name: "Nilgiri", context: "Bandarban", lat: 21.905, lng: 92.33, kind: "shop=yes" }];
+    const e = await suggestPlaces("Bandarban", { ask: async () => hill, search: onlyShop }, "nature");
+    expect(e.places[0]).toMatchObject({ kind: "", approximate: true, lat: 21.91 });
   });
 });
 

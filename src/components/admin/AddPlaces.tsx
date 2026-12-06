@@ -178,6 +178,8 @@ function FindPlace({ onAdded }: { onAdded: (id?: string) => void }) {
 
 function SuggestPlaces({ onAdded }: { onAdded: (id?: string) => void }) {
   const [area, setArea] = useState("");
+  /** Places of historical meaning, or natural landmarks people visit (hills, lakes, waterfalls…). */
+  const [mode, setMode] = useState<"history" | "nature">("history");
   const [busy, setBusy] = useState<"suggest" | "add" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [list, setList] = useState<Suggestion[] | null>(null);
@@ -191,7 +193,7 @@ function SuggestPlaces({ onAdded }: { onAdded: (id?: string) => void }) {
     setError(null);
     setList(null);
     setState({});
-    const r = await adminFetch("/api/admin/places/suggest", { method: "POST", body: JSON.stringify({ area: area.trim() }) }).catch(() => null);
+    const r = await adminFetch("/api/admin/places/suggest", { method: "POST", body: JSON.stringify({ area: area.trim(), mode }) }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     setBusy(null);
     if (!r?.ok) return setError(d.error ?? "The AI could not suggest places. Try again.");
@@ -232,6 +234,34 @@ function SuggestPlaces({ onAdded }: { onAdded: (id?: string) => void }) {
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-meta font-semibold text-ink-2">Look for</span>
+        <div role="radiogroup" aria-label="Look for" className="flex gap-0.5 rounded-full bg-hover p-0.5">
+          {(
+            [
+              ["history", "Historical places"],
+              ["nature", "Places to visit (nature)"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={mode === id}
+              disabled={busy !== null}
+              onClick={() => {
+                setMode(id);
+                setList(null);
+                setState({});
+              }}
+              className={`h-9 rounded-full px-3.5 text-meta transition-colors ${mode === id ? "bg-card font-semibold shadow-sm" : "text-ink-2 hover:text-ink"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {mode === "nature" && <p className="-mt-1 text-meta text-muted">Hills, lakes, waterfalls, beaches, islands, forests, haors, tea gardens. Each gets its story (its name, its people, its past) like any place, and shows in the district&apos;s trip plan.</p>}
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -239,7 +269,7 @@ function SuggestPlaces({ onAdded }: { onAdded: (id?: string) => void }) {
           suggest();
         }}
       >
-        <input id="add-place-area" value={area} onChange={(e) => setArea(e.target.value)} placeholder="An area, e.g. Lalbagh, Old Dhaka, Chattogram, Bogura" aria-label="Area" className={field} />
+        <input id="add-place-area" value={area} onChange={(e) => setArea(e.target.value)} placeholder={mode === "nature" ? "An area, e.g. Bandarban, Sylhet, Cox's Bazar, Rangamati" : "An area, e.g. Lalbagh, Old Dhaka, Chattogram, Bogura"} aria-label="Area" className={field} />
         <button type="submit" disabled={busy !== null || area.trim().length < 2} className={primary}>
           {busy === "suggest" ? "Looking… (up to a minute)" : "Suggest"}
         </button>
