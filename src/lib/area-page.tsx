@@ -11,6 +11,7 @@ import { areaPath, areaStoryTarget, areaTitle, districtsOf, getDistrict, getDivi
 import { findStory, listMapPins } from "./db";
 import type { TripData } from "./trip-plan";
 import { getPlaces, SITE } from "./places";
+import { seoOverride } from "./seo-overrides";
 
 const load = cache(async (level: AreaLevel, slug: string) => {
   const area = level === "division" ? getDivision(slug) : getDistrict(slug);
@@ -30,12 +31,13 @@ export async function areaMetadata(level: AreaLevel, slug: string): Promise<Meta
   const name = areaTitle(level, area);
   // "ঢাকা বিভাগের …", "গাজীপুর জেলার …"
   const of = level === "division" ? `${name}ের` : `${name}র`;
-  const title = `${of} ইতিহাস ও ঐতিহাসিক স্থান | ${SITE.name}`;
+  const override = await seoOverride(areaPath(level, slug));
+  const title = override ? `${override.title} | ${SITE.name}` : `${of} ইতিহাস ও ঐতিহাসিক স্থান | ${SITE.name}`;
   const inside =
     level === "division"
       ? `${districtsOf(slug).map((d) => d.name_bn).join(", ")} জেলা`
       : `${getDivision((area as { division?: string }).division)?.name_bn ?? ""} বিভাগের এই জেলার ঐতিহাসিক জায়গা`;
-  const description = story?.story.summary_bn?.slice(0, 160) || `${of} ইতিহাস, মানচিত্রে: ${inside}।`;
+  const description = override?.description ?? (story?.story.summary_bn?.slice(0, 160) || `${of} ইতিহাস, মানচিত্রে: ${inside}।`);
   const url = areaPath(level, slug);
   return {
     title: { absolute: title },

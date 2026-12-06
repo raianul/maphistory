@@ -7,6 +7,7 @@ import { PlaceStory } from "@/components/PlaceStory";
 import { findStoryBySlug, listVideos } from "@/lib/db";
 import { getPlace, getPlaces, SITE } from "@/lib/places";
 import { curatedSeo, jsonLdText, placeBreadcrumbs, placeJsonLd, seoTitle, shareImage, storySeo } from "@/lib/seo";
+import { seoOverride } from "@/lib/seo-overrides";
 import { isPlaceSlug } from "@/lib/slug";
 
 /*
@@ -45,12 +46,14 @@ export async function generateMetadata({ params }: PageProps<"/place/[slug]">): 
   const found = await load(slug);
   if (!found) return {};
   const { seo } = found;
-  const title = seoTitle(seo);
   const url = `/place/${slug}`;
+  const override = await seoOverride(url);
+  const title = override ? `${override.title} | ${SITE.name}` : seoTitle(seo);
+  const description = override?.description ?? seo.description;
   const image = await shareImage(seo);
   return {
     title: { absolute: title },
-    description: seo.description,
+    description,
     alternates: { canonical: url, languages: { bn: url, "x-default": url } },
     robots: seo.indexable ? undefined : { index: false, follow: true },
     openGraph: {
@@ -59,11 +62,11 @@ export async function generateMetadata({ params }: PageProps<"/place/[slug]">): 
       siteName: SITE.name,
       url,
       title,
-      description: seo.description,
+      description,
       images: [{ ...image, alt: seo.name }],
       ...(seo.updated ? { modifiedTime: seo.updated } : {}),
     },
-    twitter: { card: "summary_large_image", title, description: seo.description, images: [image.url] },
+    twitter: { card: "summary_large_image", title, description, images: [image.url] },
   };
 }
 
