@@ -112,30 +112,32 @@ async function upcomingEvents(max: number): Promise<(PublicEventCard & { day: st
 
 export type HomeVideo = { title: string; url: string; thumb: string | null; place: { slug: string; name: string } | null };
 
-async function latestVideo(): Promise<HomeVideo | null> {
+async function latestVideos(max: number): Promise<HomeVideo[]> {
   const { data, error } = await db()
     .from("place_videos")
     .select("video_title,video_url,provider_video_id,thumbnail_url,published_at,created_at,stories(slug,name_bn,status)")
     .order("published_at", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
-    .limit(5);
+    .limit(max + 5);
   if (error) {
     if (!missing(error.code)) console.error("home video:", error.message);
-    return null;
+    return [];
   }
+  const out: HomeVideo[] = [];
   type S = { slug: string | null; name_bn: string; status: string };
   type Row = { video_title: string; video_url: string; provider_video_id: string; thumbnail_url: string | null; stories: S | S[] | null };
   for (const v of (data ?? []) as unknown as Row[]) {
     const s = Array.isArray(v.stories) ? v.stories[0] : v.stories;
-    if (s?.status === "hidden") continue;
-    return {
+    if (s?.status === "hidden" || out.some((x) => x.url === v.video_url)) continue;
+    out.push({
       title: v.video_title,
       url: v.video_url,
       thumb: v.thumbnail_url ?? `https://i.ytimg.com/vi/${v.provider_video_id}/hqdefault.jpg`,
       place: s?.slug ? { slug: s.slug, name: s.name_bn } : null,
-    };
+    });
+    if (out.length >= max) break;
   }
-  return null;
+  return out;
 }
 
 async function videoCount(): Promise<number> {
@@ -174,7 +176,8 @@ export type HomeData = {
   districts: { slug: string; name: string }[];
   trip: HomeTrip | null;
   upcoming: (PublicEventCard & { day: string })[];
-  video: HomeVideo | null;
+  /** The latest videos, newest first (up to 3). */
+  videos: HomeVideo[];
   pins: HomePin[];
 };
 
@@ -186,7 +189,7 @@ const safe = <T>(p: Promise<T>, fallback: T, what: string): Promise<T> =>
 
 async function load(): Promise<HomeData> {
   const t = todayInDhaka();
-  const [{ settings }, places, videos, today, collections, judged, upcoming, video] = await Promise.all([
+  const [{ settings }, places, videos, today, collections, judged, upcoming, latest] = await Promise.all([
     safe(loadHomeSettings(), { settings: DEFAULT_HOME, ready: false }, "settings"),
     safe(mapPlaces(), [] as HomePin[], "places"),
     safe(videoCount(), 0, "videos"),
@@ -194,7 +197,7 @@ async function load(): Promise<HomeData> {
     safe(publishedCollections(), [] as CollectionCard[], "collections"),
     safe(judgedDistricts(), [] as string[], "trips"),
     safe(upcomingEvents(7), [], "events"),
-    safe(latestVideo(), null, "video"),
+    safe(latestVideos(3), [] as HomeVideo[], "video"),
   ]);
   const curated = getPlaces().filter((p) => p.status === "published").length;
   const withPlan = new Set(judged.filter((d) => getDistrict(d)));
@@ -220,14 +223,14 @@ async function load(): Promise<HomeData> {
       : null,
     // Not the ones আজকের দিনে already shows (on a day with none, that is the next day's).
     upcoming: upcoming.filter((e) => !today?.events.slice(0, 3).some((x) => x.slug === e.slug)).slice(0, 4),
-    video,
+    videos: latest,
     pins: heroPins(places),
   };
 }
 
 /** Everything the home page shows (cached for 10 minutes; dropped when the admin changes it). */
 export function homeData(): Promise<HomeData> {
-  return unstable_cache(load, ["home-data-v2"], { tags: [HOME_CACHE_TAG], revalidate: 600 })();
+  return unstable_cache(load, ["home-data-v3"], { tags: [HOME_CACHE_TAG], revalidate: 600 })();
 }
 
 // ── The map's অন্বেষণ panel ───────────────────────────────────────────────────────────────

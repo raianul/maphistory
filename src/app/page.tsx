@@ -48,14 +48,17 @@ const eventUrl = (e: PublicEventCard) => `${MAP_PATH}?event=${encodeURIComponent
 
 export default async function Home() {
   const [data, birthday, trip] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip")]);
-  const sections = shownSections(data.settings).filter((s) => s !== "trips" || trip);
+  const shown = shownSections(data.settings).filter((s) => s !== "trips" || trip);
+  // With videos to show, the follow box joins their row as the last card.
+  const withFollow = shown.includes("follow") && shown.includes("video") && data.videos.length > 0;
+  const sections = withFollow ? shown.filter((s) => s !== "follow") : shown;
   return (
     <div className={`home-page ${serif.variable} bg-paper`}>
       <HomeHeader />
       <Hero data={data} />
       <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-8 md:grid md:grid-flow-dense md:grid-cols-2 md:items-start md:gap-x-6 md:gap-y-12 md:px-8 md:py-14 lg:grid-cols-3">
         {sections.map((id) => (
-          <Section key={id} id={id} data={data} birthday={birthday} />
+          <Section key={id} id={id} data={data} birthday={birthday} withFollow={withFollow} />
         ))}
       </div>
       <HomeFooter />
@@ -165,7 +168,7 @@ function Hero({ data }: { data: HomeData }) {
   );
 }
 
-function Section({ id, data, birthday }: { id: HomeSectionId; data: HomeData; birthday: boolean }) {
+function Section({ id, data, birthday, withFollow }: { id: HomeSectionId; data: HomeData; birthday: boolean; withFollow: boolean }) {
   switch (id) {
     case "today":
       return <Today data={data} birthday={birthday} />;
@@ -176,7 +179,7 @@ function Section({ id, data, birthday }: { id: HomeSectionId; data: HomeData; bi
     case "events":
       return <Upcoming data={data} />;
     case "video":
-      return <Video data={data} />;
+      return <Videos data={data} withFollow={withFollow} />;
     case "follow":
       return <Follow />;
   }
@@ -330,36 +333,82 @@ function Upcoming({ data }: { data: HomeData }) {
   );
 }
 
-function Video({ data }: { data: HomeData }) {
-  const v = data.video;
-  if (!v) return null;
+function Videos({ data, withFollow }: { data: HomeData; withFollow: boolean }) {
+  if (!data.videos.length) return null;
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-3 md:col-span-2 lg:col-span-3">
       <Head title="নতুন ভিডিও" link={{ href: YOUTUBE_URL, text: "সব ভিডিও" }} />
-      <div className="overflow-hidden rounded-2xl bg-[#15112A] text-white">
-        <a href={v.url} target="_blank" rel="noreferrer" className="group relative block aspect-video bg-[#2A2342]" aria-label={`${v.title}: YouTube-এ দেখুন`}>
-          {v.thumb && (
-            // eslint-disable-next-line @next/next/no-img-element -- YouTube's own thumbnail
-            <img src={v.thumb} alt="" loading="lazy" className="size-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
-          )}
-          <span className="absolute inset-0 grid place-items-center">
-            <span className="grid size-16 place-items-center rounded-full bg-white/90 text-[#15112A] shadow-lg">
-              <svg viewBox="0 0 24 24" className="ms-1 size-7" fill="currentColor" aria-hidden>
-                <path d="M8 5v14l11-7z" />
-              </svg>
-            </span>
-          </span>
-        </a>
-        <div className="flex flex-col gap-1 px-4 py-3.5">
-          <strong className="text-body leading-snug">{v.title}</strong>
-          {v.place && (
-            <Link href={`${MAP_PATH}?place=${v.place.slug}`} className="text-meta text-[#B9B2D3] hover:text-[#FFC65C]">
-              {v.place.name} · মানচিত্রে দেখুন →
-            </Link>
-          )}
+      <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 lg:grid-cols-4">
+        {data.videos.map((v) => (
+          <li key={v.url} className="w-[260px] shrink-0 snap-start md:w-auto">
+            <div className="flex h-full flex-col overflow-hidden rounded-2xl bg-[#15112A] text-white">
+              <a href={v.url} target="_blank" rel="noreferrer" className="group relative block aspect-video overflow-hidden bg-[#2A2342]" aria-label={`${v.title}: YouTube-এ দেখুন`}>
+                {v.thumb && (
+                  // eslint-disable-next-line @next/next/no-img-element -- YouTube's own thumbnail
+                  <img
+                    src={v.thumb}
+                    alt=""
+                    loading="lazy"
+                    // YouTube's 4:3 thumbnails carry black bars above and below a 16:9 picture: let them fall outside the frame.
+                    className={`opacity-90 transition-opacity group-hover:opacity-100 ${/\/(hq|sd)default\./.test(v.thumb) ? "absolute inset-x-0 top-1/2 w-full -translate-y-1/2" : "size-full object-cover"}`}
+                  />
+                )}
+                <span className="absolute inset-0 grid place-items-center">
+                  <span className="grid size-12 place-items-center rounded-full bg-white/90 text-[#15112A] shadow-lg">
+                    <svg viewBox="0 0 24 24" className="ms-0.5 size-6" fill="currentColor" aria-hidden>
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  </span>
+                </span>
+              </a>
+              <div className="flex flex-col gap-1 p-3">
+                <a href={v.url} target="_blank" rel="noreferrer" className="line-clamp-2 text-body font-bold leading-snug hover:text-[#FFC65C]">
+                  {v.title}
+                </a>
+                {v.place && (
+                  <Link href={`${MAP_PATH}?place=${v.place.slug}`} className="text-meta text-[#B9B2D3] hover:text-[#FFC65C]">
+                    {v.place.name} · মানচিত্রে দেখুন →
+                  </Link>
+                )}
+              </div>
+            </div>
+          </li>
+        ))}
+        {withFollow && (
+          <li className="hidden md:block">
+            <FollowCard />
+          </li>
+        )}
+      </ul>
+      {/* Phones: under the swipe row, where it is seen without swiping to the end. */}
+      {withFollow && (
+        <div className="md:hidden">
+          <FollowCard />
         </div>
-      </div>
+      )}
     </section>
+  );
+}
+
+const followBtn = "flex h-11 items-center justify-center gap-2 rounded-full px-4 text-body font-semibold text-white transition-opacity hover:opacity-90";
+
+/** The follow box as a card in the video row. */
+function FollowCard() {
+  return (
+    <div className={`${card} flex h-full flex-col justify-center gap-3 p-4`}>
+      <div className="flex flex-col gap-1">
+        <strong className="font-[family-name:var(--font-serif-bn)] text-[1.25rem] leading-snug font-bold">সঙ্গে থাকুন</strong>
+        <p className="text-meta text-ink-2">নতুন জায়গা, নতুন ভিডিও আর আজকের দিনের গল্প, প্রতিদিন।</p>
+      </div>
+      <a href={YOUTUBE_URL} target="_blank" rel="noreferrer" className={`${followBtn} bg-[#C4302B]`}>
+        <YoutubeIcon className="size-5" />
+        YouTube-এ সাবস্ক্রাইব
+      </a>
+      <a href={FACEBOOK_URL} target="_blank" rel="noreferrer" className={`${followBtn} bg-[#1877F2]`}>
+        <FacebookIcon className="size-5" />
+        Facebook-এ ফলো করুন
+      </a>
+    </div>
   );
 }
 
