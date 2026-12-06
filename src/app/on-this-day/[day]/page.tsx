@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { dayCardPath } from "@/lib/events/day-post";
 import { dayLabel, dayPath, eventPath, nearDays, parseDay } from "@/lib/events/days";
 import { eventsOnDay } from "@/lib/events/public";
 import { todayInDhaka } from "@/lib/events/schema";
@@ -43,7 +44,8 @@ export async function generateMetadata({ params }: PageProps<"/on-this-day/[day]
     description: description.slice(0, 200),
     alternates: { canonical: url },
     robots: r.events.length ? undefined : { index: false, follow: true },
-    openGraph: { type: "website", locale: "bn_BD", siteName: SITE.name, url, title, description, images: [{ url: "/og/home", width: 1200, height: 630, alt: label }] },
+    openGraph: { type: "website", locale: "bn_BD", siteName: SITE.name, url, title, description, images: [{ url: dayCardPath(day, "link"), width: 1200, height: 630, alt: label }] },
+    twitter: { card: "summary_large_image", images: [dayCardPath(day, "link")] },
   };
 }
 

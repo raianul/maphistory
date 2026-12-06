@@ -15,7 +15,7 @@ import { banglaSvg, svgDataUrl } from "./bangla-text";
 export const CARD = { width: 1200, height: 630 };
 
 /** The photo as a data URL (fetched here with a time limit, so a slow image never breaks the card). */
-async function photoData(src: string | undefined): Promise<string | undefined> {
+export async function photoData(src: string | undefined): Promise<string | undefined> {
   if (!src) return undefined;
   try {
     // A photo of a hand-written place: a file in public/.
