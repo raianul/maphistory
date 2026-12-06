@@ -30,7 +30,7 @@ export const SITE = {
   name: "Place & Past",
   /** Shown beside the name; kept so callers that show both still work. */
   nameEn: "Place & Past",
-  tagline: "Every Place Has a Past.",
+  tagline: "আপনার চেনা জায়গার অচেনা গল্প",
   /** The address without https://, as shown on the About and Privacy pages. */
   domain: SITE_URL.replace(/^https?:\/\//, "").replace(/\/$/, ""),
   url: SITE_URL,

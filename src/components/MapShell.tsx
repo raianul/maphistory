@@ -33,7 +33,7 @@ export function Brand() {
       <BrandMark />
       <span className="flex flex-col leading-tight">
         <Wordmark className="text-lg" />
-        <span className="text-micro text-muted">প্রতিটি জায়গারই অতীত আছে</span>
+        <span className="text-micro text-muted">আপনার চেনা জায়গার অচেনা গল্প</span>
       </span>
     </Link>
   );

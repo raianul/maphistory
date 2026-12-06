@@ -54,7 +54,7 @@ export async function placeCard({ name, line, photo }: { name: string; line?: st
     banglaSvg("Place", { size: 40, color: bg ? "#ffffff" : THEME.ink, maxWidth: 300, maxLines: 1, fontFile: "Fraunces-SemiBold", lineHeight: 1.2 }),
     banglaSvg("&", { size: 40, color: brand, maxWidth: 100, maxLines: 1, fontFile: "Fraunces-SemiBoldItalic", lineHeight: 1.2 }),
     banglaSvg("Past", { size: 40, color: bg ? "#ffffff" : THEME.ink, maxWidth: 300, maxLines: 1, fontFile: "Fraunces-SemiBold", lineHeight: 1.2 }),
-    banglaSvg("Every Place Has a Past.", { size: 24, color: muted, maxWidth: 500, maxLines: 1, weight: "Regular" }),
+    banglaSvg("আপনার চেনা জায়গার অচেনা গল্প", { size: 24, color: muted, maxWidth: 500, maxLines: 1, weight: "Regular" }),
   ]);
   const png = new ImageResponse(
     (
