@@ -34,7 +34,7 @@ export default async function YearPage() {
     <article className="mx-auto w-full max-w-2xl px-4 py-8 pb-16 md:py-12">
       <Breadcrumbs
         trail={[
-          { name: "মানচিত্র", href: "/" },
+          { name: "মানচিত্র", href: "/map" },
           { name: "আজকের দিনে", href: "/on-this-day" },
         ]}
       />

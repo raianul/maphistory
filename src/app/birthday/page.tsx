@@ -19,7 +19,7 @@ export default async function BirthdayPage() {
     <div className="mx-auto w-full max-w-md px-4 py-10 md:py-16">
       <BirthdayFinder onDone={undefined} />
       <p className="mt-8 text-center">
-        <Link href="/" className="font-semibold text-accent hover:underline">
+        <Link href="/map" className="font-semibold text-accent hover:underline">
           মানচিত্রে বাংলাদেশের ইতিহাস দেখুন →
         </Link>
       </p>

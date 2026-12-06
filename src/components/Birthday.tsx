@@ -227,7 +227,7 @@ export function BirthdayPopup() {
     if (!on) return;
     // Only the plain map: a shared place, collection, event or day link goes straight to it.
     const p = new URLSearchParams(window.location.search);
-    if (window.location.pathname !== "/" || ["place", "collection", "event", "day"].some((k) => p.has(k))) return;
+    if (window.location.pathname !== "/map" || ["place", "collection", "event", "day"].some((k) => p.has(k))) return;
     let seen = true;
     try {
       seen = !!localStorage.getItem(SEEN_KEY);

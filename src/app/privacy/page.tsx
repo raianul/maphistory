@@ -15,7 +15,7 @@ const li = "mt-2 grid list-disc gap-2 ps-5 text-body text-ink-2";
 export default function PrivacyPage() {
   return (
     <article className="mx-auto max-w-2xl px-4 py-8 pb-16 md:py-12">
-      <Link href="/" className="text-meta font-semibold text-accent hover:text-accent-hover">
+      <Link href="/map" className="text-meta font-semibold text-accent hover:text-accent-hover">
         ← মানচিত্রে ফিরুন
       </Link>
       <h1 className="mt-4 text-display font-bold tracking-tight">Privacy Policy</h1>

@@ -44,10 +44,10 @@ export default async function CollectionPage({ params }: PageProps<"/collection/
   const { slug } = await params;
   const c = await load(slug);
   if (!c) notFound();
-  const onMap = `/?collection=${slug}`;
+  const onMap = `/map?collection=${slug}`;
   return (
     <article className="mx-auto w-full max-w-2xl px-4 py-8 pb-16 md:py-12">
-      <Link href="/" className="text-meta font-semibold text-accent hover:text-accent-hover">
+      <Link href="/map" className="text-meta font-semibold text-accent hover:text-accent-hover">
         ← মানচিত্রে ফিরুন
       </Link>
       <p className="mt-5 text-meta font-semibold text-accent">সংগ্রহ · {bn(c.places.length)}টি জায়গা</p>

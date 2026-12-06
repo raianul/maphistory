@@ -51,7 +51,7 @@ export function aiShareUrl(t: AiTarget): string {
   if (t.slug) return `/place/${t.slug}`;
   const params = new URLSearchParams({ place: t.name, at: `${t.lat.toFixed(5)},${t.lng.toFixed(5)}` });
   if (t.kind) params.set("kind", t.kind);
-  return `/?${params}`;
+  return `/map?${params}`;
 }
 
 /** EXPERIMENT: streams a live AI story about a clicked map place and shows it as it is written. */

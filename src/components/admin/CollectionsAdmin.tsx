@@ -346,7 +346,7 @@ function Editor({
         </span>
         {draft.id && draft.status === "published" && !dirty && (
           <span className="ms-auto flex gap-2">
-            <a href={`/?collection=${draft.slug}`} target="_blank" rel="noreferrer" className={btn}>
+            <a href={`/map?collection=${draft.slug}`} target="_blank" rel="noreferrer" className={btn}>
               On the map ↗
             </a>
             <a href={`/collection/${draft.slug}`} target="_blank" rel="noreferrer" className={btn}>

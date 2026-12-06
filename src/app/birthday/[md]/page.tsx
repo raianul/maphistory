@@ -41,7 +41,7 @@ export default async function BirthdayDayPage({ params }: PageProps<"/birthday/[
     <div className="mx-auto w-full max-w-md px-4 py-10 md:py-16">
       <BirthdayFinder initial={date} />
       <p className="mt-8 text-center">
-        <Link href="/" className="font-semibold text-accent hover:underline">
+        <Link href="/map" className="font-semibold text-accent hover:underline">
           মানচিত্রে বাংলাদেশের ইতিহাস দেখুন →
         </Link>
       </p>

@@ -91,7 +91,7 @@ export function EventPreview({ id }: { id: string }) {
         {published ? (
           <>
             <span className="text-meta font-semibold text-success">✓ Published: visitors can see it</span>
-            <Link href={`/?event=${event.slug}`} target="_blank" className={`${btn} ms-auto grid place-items-center bg-hover text-ink-2 hover:bg-pressed`}>
+            <Link href={`/map?event=${event.slug}`} target="_blank" className={`${btn} ms-auto grid place-items-center bg-hover text-ink-2 hover:bg-pressed`}>
               View on site ↗
             </Link>
             <button type="button" disabled={busy} onClick={() => move("review")} className={`${btn} bg-warning-soft text-warning hover:bg-warning-soft-hover`}>

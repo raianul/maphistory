@@ -21,6 +21,8 @@ import type { AiPlace } from "@/lib/ai/types";
 import { OnThisDayPanel, STEP_REQUEST } from "./OnThisDayPanel";
 import { OPEN_EVENT, OPEN_PLACE, type PlaceSource } from "./PlaceLink";
 import { slugOf, track, withCampaign } from "@/lib/analytics";
+import { MAP_PATH } from "@/lib/links";
+import { isPlaceSlug } from "@/lib/slug";
 import { StepPopup } from "./StepPopup";
 import { SHEET_EVENT, SHEET_REQUEST } from "./SidePanel";
 import { SearchBox, type SiteHit } from "./SearchBox";
@@ -451,7 +453,7 @@ export function PlaceMap({
     setArea(NO_AREA);
     setAreaInfo(false);
     setPinFilter(null);
-    const home = withCampaign("/");
+    const home = withCampaign(MAP_PATH);
     if (push && window.location.pathname + window.location.search !== home) window.history.pushState(window.history.state, "", home);
     frameArea(BD_BOUNDS, false);
   }
@@ -532,7 +534,7 @@ export function PlaceMap({
       router.push(`/place/${target.slug}`, { scroll: false });
       return;
     }
-    if (selected) router.replace("/", { scroll: false });
+    if (selected) router.replace(MAP_PATH, { scroll: false });
     dismissTip();
     // The address bar carries the place's page (/place/<slug>, or a link that finds it while it is
     // new), so it can be shared and reopened. Opening one from the map adds a history entry, so the
@@ -557,7 +559,7 @@ export function PlaceMap({
    * (on=MM-DD: the story shows that day's title) and the step it starts at.
    */
   const otdUrl = (slug: string | null, at?: { md: string; step: number | null }) =>
-    slug ? `/?event=${encodeURIComponent(slug)}${at?.md ? `&on=${at.md}` : ""}${at?.step ? `&step=${at.step}` : ""}` : "/?day=today";
+    slug ? `/map?event=${encodeURIComponent(slug)}${at?.md ? `&on=${at.md}` : ""}${at?.step ? `&step=${at.step}` : ""}` : "/map?day=today";
   /** Opens the list (from the button) or an event (from the list or a shared link). */
   function openOtd(slug: string | null, place?: { lat: number; lng: number } | null, at?: { md: string; step: number | null }) {
     setCollPanel(false);
@@ -568,7 +570,7 @@ export function PlaceMap({
     // The day's events and timelines are all over the country: the chosen area steps aside (Back returns to it).
     setArea(NO_AREA);
     setAreaInfo(false);
-    if (selected) router.replace("/", { scroll: false });
+    if (selected) router.replace(MAP_PATH, { scroll: false });
     dismissTip();
     const url = otdUrl(slug, at);
     const p = new URLSearchParams(window.location.search);
@@ -593,7 +595,7 @@ export function PlaceMap({
       quietPop.current = true;
       window.history.back();
     }
-    else window.history.replaceState(window.history.state, "", withCampaign("/"));
+    else window.history.replaceState(window.history.state, "", withCampaign(MAP_PATH));
     openedHere.current = false;
   }
 
@@ -609,7 +611,7 @@ export function PlaceMap({
       window.history.back();
     } else {
       const { division, district } = areaRef.current;
-      const back = district ? areaPath("district", district) : division ? areaPath("division", division) : "/";
+      const back = district ? areaPath("district", district) : division ? areaPath("division", division) : MAP_PATH;
       window.history.replaceState(window.history.state, "", withCampaign(back));
     }
     openedHere.current = false;
@@ -840,8 +842,8 @@ export function PlaceMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reframe only when the chosen time changes
   }, [ready, time, timeShow, timeShown.length, timePlaying, timeItems]);
   useEffect(() => {
-    if (!time || (window.location.pathname !== "/" && !areaFromPath(window.location.pathname))) return;
-    const url = `/?era=${time.era}${time.decade !== null ? `&decade=${time.decade}` : ""}${time.month ? `&month=${time.month}` : ""}`;
+    if (!time || (window.location.pathname !== MAP_PATH && !areaFromPath(window.location.pathname))) return;
+    const url = `/map?era=${time.era}${time.decade !== null ? `&decade=${time.decade}` : ""}${time.month ? `&month=${time.month}` : ""}`;
     if (window.location.pathname + window.location.search !== url) window.history.replaceState(window.history.state, "", withCampaign(url));
   }, [time]);
   // A shared link (/?era=mughal, /?era=british&decade=1900, /?year=1971): the time map, there.
@@ -918,7 +920,7 @@ export function PlaceMap({
     setColl(c);
     setCollAt(null);
     track("collection_open", { slug: c.slug });
-    if (window.location.pathname === "/" || areaFromPath(window.location.pathname)) window.history.replaceState(window.history.state, "", withCampaign(`/?collection=${c.slug}`));
+    if (window.location.pathname === MAP_PATH || areaFromPath(window.location.pathname)) window.history.replaceState(window.history.state, "", withCampaign(`/map?collection=${c.slug}`));
   }
   // ── The time map ───────────────────────────────────────────────────────────────────────
   /** Opens the time map (its list too) at an era or decade: the last one, else ব্রিটিশ, the richest. */
@@ -1055,7 +1057,7 @@ export function PlaceMap({
   useEffect(() => {
     if (!trip) return;
     const here = window.location.pathname;
-    if (here !== "/" && !areaFromPath(here) && !tripFromPath(here)) return;
+    if (here !== MAP_PATH && !areaFromPath(here) && !tripFromPath(here)) return;
     const url = `${tripPath(trip.district)}${trip.budget === DEFAULT_BUDGET ? "" : `?time=${trip.budget}`}`;
     if (here + window.location.search !== url) window.history.replaceState(window.history.state, "", withCampaign(url));
   }, [trip, aiTarget]);
@@ -1124,7 +1126,7 @@ export function PlaceMap({
   }
   /** Closes a place, the day's events or a hand-written page, for the সংগ্রহ panel (no history games). */
   function leavePanels() {
-    if (selected) router.replace("/", { scroll: false });
+    if (selected) router.replace(MAP_PATH, { scroll: false });
     setTime(null);
     setTimeOpen(false);
     setArea(NO_AREA);
@@ -1634,6 +1636,11 @@ export function PlaceMap({
           aiRef.current({ name: shared, lat: at[0], lng: at[1], kind: params.get("kind") ?? undefined }, 15, "link");
           return;
         }
+        // A place by its page address (/map?place=<slug>, the home page's pins): the map zooms to it, its story open.
+        if (shared && !at && isPlaceSlug(shared)) {
+          void openPlaceRef.current(shared, "link");
+          return;
+        }
         // The plain home page opens on the whole country, its divisions to pick from. (আজকের দিনে
         // opens from its button.)
 
@@ -1725,13 +1732,13 @@ export function PlaceMap({
   const section: MapSection = otd ? "otd" : coll || collPanel ? "collections" : time || timeOpen ? "time" : "map";
   const tabBar = !panelOpen;
 
-  /** "মানচিত্র": the whole country again (closes any panel, the collection and the chosen area), at "/". */
+  /** "মানচিত্র": the whole country again (closes any panel, the collection and the chosen area), at "/map". */
   function plainMap() {
     setCollPanel(false);
     closeTime();
     if (coll) closeCollection();
     endTrip();
-    if (selected) return router.replace("/", { scroll: false });
+    if (selected) return router.replace(MAP_PATH, { scroll: false });
     setAiTarget(null);
     setOtd(null);
     setOtdPlace(null);
@@ -1871,7 +1878,7 @@ export function PlaceMap({
                 onList={() => {
                   leavePanels();
                   setCollPanel(true);
-                  window.history.replaceState(window.history.state, "", withCampaign(`/?collection=${coll.slug}`));
+                  window.history.replaceState(window.history.state, "", withCampaign(`/map?collection=${coll.slug}`));
                 }}
                 onClose={closeCollection}
               />

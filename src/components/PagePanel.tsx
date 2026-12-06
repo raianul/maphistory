@@ -6,7 +6,7 @@ import { SidePanel } from "./SidePanel";
 
 /**
  * The panel of a hand-written place opened by its own address (/place/<slug>): over the map, like
- * clicking it. Closing shows the plain map and sets the address to "/" (no reload).
+ * clicking it. Closing shows the plain map and sets the address to "/map" (no reload).
  */
 export function PagePanel({ title, children }: { title: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(true);
@@ -16,7 +16,7 @@ export function PagePanel({ title, children }: { title: string; children: React.
       title={title}
       onClose={() => {
         setOpen(false);
-        window.history.replaceState(window.history.state, "", withCampaign("/"));
+        window.history.replaceState(window.history.state, "", withCampaign("/map"));
       }}
     >
       {children}

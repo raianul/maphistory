@@ -54,7 +54,7 @@ export default async function EventPage({ params }: PageProps<"/event/[slug]">) 
   const e = await load(slug);
   if (!e) notFound();
   const when = e.date_label || yearBn(e.event_year);
-  const onMap = `/?event=${slug}`;
+  const onMap = `/map?event=${slug}`;
   const article = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -73,7 +73,7 @@ export default async function EventPage({ params }: PageProps<"/event/[slug]">) 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(article) }} />
       <Breadcrumbs
         trail={[
-          { name: "মানচিত্র", href: "/" },
+          { name: "মানচিত্র", href: "/map" },
           { name: "আজকের দিনে", href: "/on-this-day" },
           { name: e.title, href: `/event/${slug}` },
         ]}

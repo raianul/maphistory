@@ -8,3 +8,6 @@ export const FACEBOOK_URL = "https://www.facebook.com/placeandpastbd/";
 
 /** Place & Past's YouTube channel. */
 export const YOUTUBE_URL = "https://www.youtube.com/@placeandpastbd";
+
+/** The map's own address (the home page "/" is the site's front page). */
+export const MAP_PATH = "/map";

@@ -11,7 +11,7 @@ import { getPlaces, SITE } from "@/lib/places";
 export const revalidate = 3600;
 
 /**
- * Every page search engines should know: home, About, Privacy, the 8 divisions and 64 districts,
+ * Every page search engines should know: home, the map, About, Privacy, the 8 divisions and 64 districts,
  * the published hand-written places, the collections and the places pinned on the map. Unpinned AI places have pages too, but those are noindex.
  * Also the published events, the days of the year that have events (and the year's page), and the
  * districts whose visit plan has been made.
@@ -25,6 +25,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const newest = stories.reduce((max, s) => (s.updated_at > max ? s.updated_at : max), "");
   return [
     { url: SITE.url, ...(newest ? { lastModified: new Date(newest) } : {}), changeFrequency: "daily", priority: 1 },
+    { url: `${SITE.url}/map`, changeFrequency: "daily", priority: 0.9 },
     { url: `${SITE.url}/about`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE.url}/privacy`, changeFrequency: "yearly", priority: 0.2 },
     ...DIVISIONS.map((d) => ({ url: `${SITE.url}${areaPath("division", d.slug)}`, changeFrequency: "weekly" as const, priority: 0.8 })),
