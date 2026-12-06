@@ -46,3 +46,11 @@ next-env.d.ts
 /public/places.geojson
 /public/maplibre-gl-worker.mjs
 !.env.example
+
+# video production files live in ../videos, never in this repo
+*.mp4
+*.mov
+*.m4a
+*.wav
+*.flac
+*.mp3
