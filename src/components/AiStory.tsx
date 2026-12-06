@@ -5,6 +5,8 @@ import { Fragment, useEffect, useState } from "react";
 import { areaPath, getDistrict, getDivision } from "@/lib/bd-areas";
 import { OPEN_EVENT } from "./PlaceLink";
 import { SocialLinks } from "./SocialLinks";
+import { NearbyPlaces } from "./NearbyPlaces";
+import { FollowBar } from "./MapRail";
 import { ERA_META, periodDisplay, periodStart, readableText } from "@/lib/format";
 import type { AiPlace, PartialStory } from "@/lib/ai/types";
 import { ERAS, type Era } from "@/lib/schema";
@@ -266,9 +268,19 @@ export function AiStory({
         {district && <PlaceTrail district={district} />}
         <h1 className="text-display font-bold tracking-tight text-balance">{name}</h1>
         {/* Reserved height, so the line arriving doesn't push the story down. */}
+        {/* Where it is: in Bangla when its district is known, else the English address. */}
         <p className="mt-1 min-h-[1.25rem] text-meta text-muted">
-          {s.locality_en ?? (streaming ? <span className="skeleton mt-1 block h-3 w-40 rounded" aria-hidden /> : s.name_en)}
-          {s.locality_en && s.name_en && !s.locality_en.startsWith(s.name_en) && <span> · {s.name_en}</span>}
+          {banglaPlace(district) ? (
+            <>
+              {banglaPlace(district)}
+              {s.name_en && <span> · {s.name_en}</span>}
+            </>
+          ) : (
+            <>
+              {s.locality_en ?? (streaming ? <span className="skeleton mt-1 block h-3 w-40 rounded" aria-hidden /> : s.name_en)}
+              {s.locality_en && s.name_en && !s.locality_en.startsWith(s.name_en) && <span> · {s.name_en}</span>}
+            </>
+          )}
         </p>
         <div className="mt-3 flex min-h-7 flex-wrap items-center gap-1.5">
           <StatusChip streaming={streaming} />
@@ -335,6 +347,10 @@ export function AiStory({
         ]}
       />
 
+      {!streaming && district && <NearbyPlaces district={district} at={at} slug={slug} />}
+
+      {!streaming && <FollowBar card />}
+
       {!streaming && (
         <footer className="mt-10 animate-[fadein_.4s_ease] border-t border-line pt-4 text-micro text-muted">
           {/* Every place says the same: made with AI (an admin's review or edit is not shown to visitors). */}
@@ -355,6 +371,13 @@ export function AiStory({
 }
 
 /** The first chip: being written, or made with AI (the same for every place). */
+/** "বাগেরহাট জেলা, খুলনা বিভাগ" (null when the district isn't known). */
+function banglaPlace(district?: string): string | null {
+  const d = getDistrict(district);
+  const v = getDivision(d?.division);
+  return d && v ? `${d.name_bn} জেলা, ${v.name_bn} বিভাগ` : null;
+}
+
 /** "খুলনা বিভাগ › বাগেরহাট জেলা": where a place is, each step its page (the map follows the link). */
 function PlaceTrail({ district }: { district: string }) {
   const d = getDistrict(district);

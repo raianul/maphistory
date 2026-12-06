@@ -239,17 +239,23 @@ export type ExploreData = {
   popular: { slug: string; label: string; views: number; district: string | null }[];
   /** The places featured at country zoom. */
   pins: { slug: string; label: string; lat: number; lng: number }[];
+  /** Districts with a visit plan (ঘুরে দেখুন), the admin's choice first, then the most opened. */
+  trips: { slug: string; name: string }[];
 };
 
 async function loadExplore(): Promise<ExploreData> {
   const t = todayInDhaka();
-  const [{ settings }, places, today, collections, week] = await Promise.all([
+  const [{ settings }, places, today, collections, week, judged] = await Promise.all([
     safe(loadHomeSettings(), { settings: DEFAULT_HOME, ready: false }, "settings"),
     safe(mapPlaces(), [] as HomePin[], "places"),
     safe(eventsOnDay(t.month, t.day, t.year), null, "today"),
     safe(publishedCollections(), [] as CollectionCard[], "collections"),
     safe(weekViews(), null, "week"),
+    safe(judgedDistricts(), [] as string[], "trips"),
   ]);
+  const withPlan = new Set(judged.filter((d) => getDistrict(d)));
+  const chosen = (settings.districts ?? []).filter((d) => withPlan.has(d));
+  const trips = [...new Set([...chosen, ...rankDistricts(places, withPlan)])].map((slug) => ({ slug, name: getDistrict(slug)!.name_bn }));
   const popular = places
     .map((p) => ({ slug: p.slug, label: p.label, district: p.district, views: week ? (week.get(p.id) ?? 0) : p.views }))
     .filter((p) => p.views > 0)
@@ -260,6 +266,7 @@ async function loadExplore(): Promise<ExploreData> {
     collections: pickInOrder(collections, settings.collections, 2),
     popular,
     pins: heroPins(places).map(({ slug, label, lat, lng }) => ({ slug, label, lat, lng })),
+    trips,
   };
 }
 

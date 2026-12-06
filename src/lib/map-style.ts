@@ -65,7 +65,7 @@ export function labelField(lang: MapLang): ExpressionSpecification {
  * The visitor's map language: their saved choice, else English for browsers not set to Bangla
  * (foreign visitors), else Bangla. Server side and before the browser is known: Bangla.
  */
-export function initialMapLang(fallback: MapLang = "bn"): MapLang {
+export function initialMapLang(fallback: MapLang = "bn", useBrowser = true): MapLang {
   if (typeof window === "undefined") return fallback;
   try {
     const saved = localStorage.getItem(MAP_LANG_KEY);
@@ -73,7 +73,7 @@ export function initialMapLang(fallback: MapLang = "bn"): MapLang {
   } catch {
     // storage blocked
   }
-  if (fallback === "en") return "en";
+  if (fallback === "en" || !useBrowser) return fallback;
   const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
   return langs.some((l) => /^bn\b/i.test(l)) || !langs.some((l) => /^en\b/i.test(l)) ? "bn" : "en";
 }

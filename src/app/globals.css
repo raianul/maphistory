@@ -90,6 +90,20 @@
 :root:has(.map-shell) .site-footer {
   display: none;
 }
+/* Desktop map: a left rail, the map, and the panel docked on the right (always there: অন্বেষণ when
+   nothing is open). The panel is a full-height column, not a floating card. */
+:root {
+  --rail-w: 0px;
+}
+@media (min-width: 768px) {
+  :root:has(.map-shell) {
+    --rail-w: 96px;
+    --panel-w: 440px;
+    --panel-gap: 0px;
+    --panel-radius: 0px;
+    --panel-shadow: -1px 0 0 var(--line);
+  }
+}
 @media (max-width: 767px) {
   :root:has(.map-shell.with-tabbar) {
     --tabbar-h: calc(4rem + env(safe-area-inset-bottom));

@@ -120,7 +120,8 @@ export function addAreaLayers(map: MLMap, shapes: AreaFeature[], c: Colors) {
 
 /** The shapes' place counts (for the shading) and the names with counts, in the map's language. */
 function labels(sel: AreaSelection, counts: AreaCountsData, lang: MapLang) {
-  const text = (name: string, n: number) => (n ? `${name}\n${lang === "en" ? `${n} places` : `${bn(n)}টি জায়গা`}` : name);
+  // The whole country: the divisions' names alone (no counts), a quiet map to start from.
+  const text = (name: string, n: number) => (n && sel.division ? `${name}\n${lang === "en" ? `${n} places` : `${bn(n)}টি জায়গা`}` : name);
   const shown: { level: AreaLevel; slug: string; name: string; at: [number, number]; n: number }[] = sel.division
     ? DISTRICTS.filter((d) => d.division === sel.division && d.slug !== sel.district).map((d) => ({
         level: "district" as const,

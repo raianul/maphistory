@@ -4,21 +4,18 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CATEGORY_GROUPS, categoryLabel, type CategoryId } from "@/lib/categories";
-import type { OnThisDay, PublicEventCard } from "@/lib/events/public";
 import { FACEBOOK_URL, YOUTUBE_URL } from "@/lib/links";
 import { FacebookIcon, YoutubeIcon } from "./SocialLinks";
-import { LogoBadge, Wordmark } from "./Logo";
+import { LogoBadge } from "./Logo";
 import type { MapLang } from "@/lib/map-style";
-import { dayBn } from "./OnThisDayPanel";
 import { useFeature } from "./Features";
 
 /*
- * The map page's own frame, floating over the map: brand, sections (মানচিত্র · আজকের দিনে),
- * map language, "আরও" (About, Privacy, Facebook); on phones a tab bar at the bottom; the
- * "On this day" card; zoom buttons; the category chips and the pin preview. The site header steps aside on this page (globals.css).
+ * Pieces floating over the map: on phones a tab bar at the bottom (with "আরও": map language, About,
+ * Privacy, Facebook); zoom buttons; the category chips and the pin preview. The rail and the
+ * অন্বেষণ panel are in MapRail. The site header steps aside on this page (globals.css).
  */
 
-const pill = "pointer-events-auto rounded-full bg-card shadow-float";
 const bn = (n: number) => n.toLocaleString("bn-BD", { useGrouping: false });
 
 /** The round brand mark (a pin holding an "&"), on its own or inside the phone's search bar. */
@@ -26,43 +23,8 @@ export function BrandMark() {
   return <LogoBadge className="size-10" />;
 }
 
-/** Desktop: the brand pill (mark, name, tagline). Goes to the plain map. */
-export function Brand() {
-  return (
-    <Link href="/" className={`${pill} hidden h-[52px] items-center gap-2.5 ps-1.5 pe-5 md:flex`} aria-label="Place & Past — মানচিত্রে ফিরুন">
-      <BrandMark />
-      <span className="flex flex-col leading-tight">
-        <Wordmark className="text-lg" />
-        <span className="text-micro text-muted">আপনার চেনা জায়গার অচেনা গল্প</span>
-      </span>
-    </Link>
-  );
-}
-
 /** Which section is showing: the plain map, a collection on it, or "On this day". */
 export type MapSection = "map" | "time" | "collections" | "otd";
-
-/** Desktop: the sections, as one pill. */
-export function SectionNav({ section, onMap, onTime, onCollections, onOtd }: { section: MapSection; onMap: () => void; onTime: () => void; onCollections: () => void; onOtd: () => void }) {
-  const item = "flex h-11 items-center rounded-full px-4 text-body transition-colors";
-  const cls = (on: boolean) => `${item} ${on ? "bg-accent-soft font-semibold text-accent" : "text-ink-2 hover:bg-hover hover:text-ink"}`;
-  return (
-    <nav aria-label="বিভাগ" className={`${pill} hidden gap-1 p-1 md:flex`}>
-      <button type="button" onClick={onMap} aria-current={section === "map" ? "page" : undefined} className={cls(section === "map")}>
-        মানচিত্র
-      </button>
-      <button type="button" onClick={onTime} aria-current={section === "time" ? "page" : undefined} className={cls(section === "time")}>
-        সময়
-      </button>
-      <button type="button" onClick={onCollections} aria-current={section === "collections" ? "page" : undefined} className={cls(section === "collections")}>
-        সংগ্রহ
-      </button>
-      <button type="button" onClick={onOtd} aria-current={section === "otd" ? "page" : undefined} className={cls(section === "otd")}>
-        আজকের দিনে
-      </button>
-    </nav>
-  );
-}
 
 /** বাংলা | EN for the map's place names. */
 export function LangSwitch({ lang, onChange, className = "" }: { lang: MapLang; onChange: (l: MapLang) => void; className?: string }) {
@@ -141,38 +103,18 @@ function useDismiss(open: boolean, close: () => void) {
   return box;
 }
 
-/** Desktop: "আরও" (⋯) with About, Privacy and Facebook. */
-export function MoreMenu() {
-  const [open, setOpen] = useState(false);
-  const box = useDismiss(open, () => setOpen(false));
-  return (
-    <div ref={box} className="pointer-events-auto relative hidden md:block">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="আরও" className={`${pill} grid size-[52px] place-items-center text-ink-2 hover:text-ink`}>
-        <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
-          <circle cx="5" cy="12" r="1.8" />
-          <circle cx="12" cy="12" r="1.8" />
-          <circle cx="19" cy="12" r="1.8" />
-        </svg>
-      </button>
-      {open && (
-        <div role="menu" className="absolute end-0 top-full z-40 mt-2 w-60 animate-[rise_.15s_var(--ease-out)] rounded-2xl bg-card p-1.5 shadow-menu">
-          <MoreLinks />
-        </div>
-      )}
-    </div>
-  );
-}
-
 const TAB_ICONS = {
   map: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14",
   otd: "M4 5h16v16H4zM4 10h16M9 3v4M15 3v4",
   collections: "M4 7h16M6 4h12M3 10h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z",
   time: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
   more: "M5 12h.01M12 12h.01M19 12h.01",
+  trips: "M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  home: "M4 11 12 4l8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z",
 };
 
-/** Phones: the tab bar (মানচিত্র · সময় · সংগ্রহ · আজকের দিনে · আরও). Hidden while a place or the day's list is open. */
-export function TabBar({ section, onMap, onTime, onCollections, onOtd, lang, onLang }: { section: MapSection; onMap: () => void; onTime: () => void; onCollections: () => void; onOtd: () => void; lang: MapLang; onLang: (l: MapLang) => void }) {
+/** Phones: the tab bar (মানচিত্র · সংগ্রহ · আজকের দিনে · আরও). Hidden while a place or the day's list is open. */
+export function TabBar({ section, onMap, onTime, onTrips, onCollections, onOtd, lang, onLang }: { section: MapSection; onMap: () => void; onTime: () => void; onTrips: () => void; onCollections: () => void; onOtd: () => void; lang: MapLang; onLang: (l: MapLang) => void }) {
   const [more, setMore] = useState(false);
   const box = useDismiss(more, () => setMore(false));
   const tab = "flex flex-col items-center justify-center gap-0.5 text-micro";
@@ -183,21 +125,35 @@ export function TabBar({ section, onMap, onTime, onCollections, onOtd, lang, onL
       </svg>
     </span>
   );
+  const item = "flex h-12 w-full items-center gap-3 rounded-xl px-3 text-start text-body text-ink transition-colors hover:bg-hover";
+  const go = (f: () => void) => () => {
+    setMore(false);
+    f();
+  };
   return (
     <div ref={box} className="md:hidden">
       {more && (
-        <div role="menu" className="fixed inset-x-3 bottom-[calc(var(--tabbar-h)+0.5rem)] z-40 animate-[rise_.15s_var(--ease-out)] rounded-2xl bg-card p-1.5 shadow-menu">
+        <div role="menu" className="fixed inset-x-3 bottom-[calc(var(--tabbar-h)+0.5rem)] z-40 max-h-[70dvh] animate-[rise_.15s_var(--ease-out)] overflow-y-auto rounded-2xl bg-card p-1.5 shadow-menu">
+          <button type="button" onClick={go(onTime)} className={item}>
+            {icon(TAB_ICONS.time)}
+            সময়রেখা
+          </button>
+          <button type="button" onClick={go(onTrips)} className={item}>
+            {icon(TAB_ICONS.trips)}
+            ঘুরে দেখুন
+          </button>
+          <Link href="/" className={item}>
+            {icon(TAB_ICONS.home)}
+            হোম পেজ
+          </Link>
+          <div className="my-1 h-px bg-line" aria-hidden />
           <MoreLinks lang={lang} onLang={onLang} />
         </div>
       )}
-      <nav aria-label="বিভাগ" className="fixed inset-x-0 bottom-0 z-30 grid h-[var(--tabbar-h)] grid-cols-5 border-t border-line bg-card px-2 pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="বিভাগ" className="fixed inset-x-0 bottom-0 z-30 grid h-[var(--tabbar-h)] grid-cols-4 border-t border-line bg-card px-2 pb-[env(safe-area-inset-bottom)]">
         <button type="button" onClick={onMap} aria-current={section === "map" ? "page" : undefined} className={`${tab} ${section === "map" ? "font-semibold text-accent" : "text-muted"}`}>
           {icon(TAB_ICONS.map, section === "map")}
           মানচিত্র
-        </button>
-        <button type="button" onClick={onTime} aria-current={section === "time" ? "page" : undefined} className={`${tab} ${section === "time" ? "font-semibold text-accent" : "text-muted"}`}>
-          {icon(TAB_ICONS.time, section === "time")}
-          সময়
         </button>
         <button type="button" onClick={onCollections} aria-current={section === "collections" ? "page" : undefined} className={`${tab} ${section === "collections" ? "font-semibold text-accent" : "text-muted"}`}>
           {icon(TAB_ICONS.collections, section === "collections")}
@@ -207,89 +163,12 @@ export function TabBar({ section, onMap, onTime, onCollections, onOtd, lang, onL
           {icon(TAB_ICONS.otd)}
           আজকের দিনে
         </button>
-        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} aria-haspopup="menu" className={`${tab} ${more ? "text-accent" : "text-muted"}`}>
+        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} aria-haspopup="menu" className={`${tab} ${more || section === "time" ? "text-accent" : "text-muted"}`}>
           {icon(TAB_ICONS.more, more)}
           আরও
         </button>
       </nav>
     </div>
-  );
-}
-
-/**
- * "On this day" on the map: the day's first story (or the next day that has one), and a way to
- * all of them. Nothing when there are none at all.
- */
-/** The day whose card the visitor closed ("MM-DD"): it stays closed that day, and comes back the next. */
-const OTD_CLOSED_KEY = "otd-card-closed";
-
-export function OnThisDayCard({ onPick, onAll }: { onPick: (e: PublicEventCard) => void; onAll: () => void }) {
-  const [day, setDay] = useState<OnThisDay | null>(null);
-  useEffect(() => {
-    let live = true;
-    fetch("/api/events/on-this-day")
-      .then((r) => (r.ok ? (r.json() as Promise<OnThisDay>) : null))
-      .then((d) => {
-        let closed: string | null = null;
-        try {
-          closed = localStorage.getItem(OTD_CLOSED_KEY);
-        } catch {
-          // storage blocked: the card simply shows
-        }
-        if (live) setDay(d && closed === d.date ? null : d);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
-  const first = day?.events[0];
-  if (!day || !first) return null;
-  const more = day.events.length - 1;
-  const close = () => {
-    try {
-      localStorage.setItem(OTD_CLOSED_KEY, day.date);
-    } catch {
-      // storage blocked: closed for this visit only
-    }
-    setDay(null);
-  };
-  return (
-    <section
-      aria-label="আজকের দিনে"
-      className="pointer-events-auto w-full animate-[rise_.3s_var(--ease-out)] rounded-[1.25rem] bg-card p-3 shadow-menu md:w-[380px] md:p-4"
-    >
-      <div className="flex items-center justify-between gap-2 px-1">
-        <p className="text-micro font-semibold text-accent">
-          {day.next ? "পরের ঘটনা" : "আজকের দিনে"} · {dayBn(day.shown)}
-        </p>
-        <span className="flex items-center gap-1">
-          <button type="button" onClick={onAll} className="text-micro font-semibold text-accent hover:text-accent-hover">
-            {more > 0 ? `আরও ${bn(more)}টি →` : "সব দেখুন →"}
-          </button>
-          <button
-            type="button"
-            onClick={close}
-            aria-label="আজকের দিনের কার্ড বন্ধ করুন"
-            title="বন্ধ করুন (কাল আবার দেখা যাবে)"
-            className="-my-2 -me-2 grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-hover hover:text-ink"
-          >
-            <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-              <path d="M5 5l10 10M15 5 5 15" />
-            </svg>
-          </button>
-        </span>
-      </div>
-      <button type="button" onClick={() => onPick(first)} className="mt-2 flex w-full items-center gap-3 rounded-xl p-1 text-start transition-colors hover:bg-hover">
-        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-accent-soft text-body font-bold text-accent">{first.year ? bn(first.year) : "—"}</span>
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-body leading-snug font-bold">{first.title}</span>
-          <span className="block truncate text-meta text-muted">
-            {[first.place_name, first.step_count > 1 ? "ধাপে ধাপে মানচিত্রে" : null].filter(Boolean).join(" · ")}
-          </span>
-        </span>
-      </button>
-    </section>
   );
 }
 

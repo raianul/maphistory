@@ -26,13 +26,14 @@ import { isPlaceSlug } from "@/lib/slug";
 import { StepPopup } from "./StepPopup";
 import { SHEET_EVENT, SHEET_REQUEST } from "./SidePanel";
 import { SearchBox, type SiteHit } from "./SearchBox";
-import { Brand, BrandMark, CategoryChips, LangSwitch, MoreMenu, OnThisDayCard, PinPreview, SectionNav, TabBar, ZoomButtons, type MapSection, type PinFilter, type PinPreviewData } from "./MapShell";
+import Link from "next/link";
+import { BrandMark, CategoryChips, PinPreview, TabBar, ZoomButtons, type MapSection, type PinFilter, type PinPreviewData } from "./MapShell";
+import { ExplorePanel, FirstVisitHint, HINT_KEY, MapRail, TodayPill, TripsList, useExplore, type RailItem } from "./MapRail";
 import { CollectionBar, CollectionsPanel } from "./Collections";
 import { TimeControls, TimePanel } from "./TimeMap";
 import { TripPanel, type TripState } from "./TripPlan";
 import { buildPlan, isBudget, type Budget, type TripData, type TripPlace } from "@/lib/trip-plan";
 import { eraOf, getTimeEra, isTimeEra, itemsIn, nextStop, timeLabel, TIME_ERAS, type TimeItem, type TimeSel, type TimeShow } from "@/lib/time-eras";
-import { SocialLinks } from "./SocialLinks";
 import { BirthdayPopup } from "./Birthday";
 import type { PublicCollection } from "@/lib/collections";
 import type { CategoryId } from "@/lib/categories";
@@ -42,7 +43,6 @@ import type { PublicEvent } from "@/lib/events/public";
 import type { TimelineStep } from "@/lib/events/schema";
 
 const OLD_DHAKA: [number, number] = [90.399, 23.716];
-const TIP_KEY = "jg-tip-seen";
 const NO_COUNTS: AreaCountsData = { divisions: {}, districts: {} };
 /** A visit plan not loaded yet (one object, so it doesn't count as a change on every render). */
 const TRIP_LOADING: TripState = { status: "loading" };
@@ -52,6 +52,85 @@ const DEFAULT_BUDGET: Budget = "day";
 const pinKey = (p: MapPin) => `${p.name}@${p.lat},${p.lng}`;
 
 type GeoData = Parameters<GeoJSONSource["setData"]>[0];
+
+/** The amber of featured and selected pins (the home page's accent on the map). */
+const FEATURED = "#FFC65C";
+
+/**
+ * A rough Bay of Bengal south of the coast (kept just off it), and where its name goes. Drawn
+ * faintly over the blank outside, so the coast reads as a coast.
+ */
+const SEA: GeoData = {
+  type: "FeatureCollection",
+  features: [
+    {
+      type: "Feature",
+      properties: {},
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [85.5, 21.3],
+            [88.2, 21.45],
+            [89.1, 21.55],
+            [89.9, 21.6],
+            [90.6, 21.75],
+            [91.3, 21.75],
+            [91.7, 21.25],
+            [91.95, 20.85],
+            [92.15, 20.45],
+            [92.55, 20.05],
+            [93.2, 19.2],
+            [93.2, 16.5],
+            [85.5, 16.5],
+            [85.5, 21.3],
+          ],
+        ],
+      },
+    },
+    { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [90.95, 21.3] } },
+  ],
+};
+
+/** A small dot on the map's ground colour, repeated outside Bangladesh. */
+function dotPattern(): { image: ImageData; pixelRatio: number } {
+  const r = 2;
+  const size = 14 * r;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = THEME.mapGround;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = "rgba(107,91,149,0.16)";
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, 1.1 * r, 0, Math.PI * 2);
+  ctx.fill();
+  return { image: ctx.getImageData(0, 0, size, size), pixelRatio: r };
+}
+
+/**
+ * Bangladesh fills the map at the lowest zoom, and the map can't be moved off it: the smallest zoom
+ * is the one that fits the country, and the bounds are what that view shows (a little extra).
+ */
+function lockToBangladesh(map: MLMap) {
+  const cam = map.cameraForBounds(BD_BOUNDS, { padding: 16 });
+  if (!cam || cam.zoom === undefined) return;
+  const { clientWidth: w, clientHeight: h } = map.getContainer();
+  // Degrees per pixel at that zoom (latitude: Mercator, near the country's middle).
+  const lngPerPx = 360 / (512 * 2 ** cam.zoom);
+  const latPerPx = lngPerPx * Math.cos((23.7 * Math.PI) / 180);
+  const [[west, south], [east, north]] = BD_BOUNDS;
+  const cx = (west + east) / 2;
+  const cy = (south + north) / 2;
+  const halfW = Math.max((east - west) / 2, (w / 2) * lngPerPx) * 1.08;
+  const halfH = Math.max((north - south) / 2, (h / 2) * latPerPx) * 1.08;
+  map.setMaxBounds(null);
+  map.setMinZoom(Math.max(cam.zoom - 0.02, 0));
+  map.setMaxBounds([
+    [cx - halfW, cy - halfH],
+    [cx + halfW, cy + halfH],
+  ]);
+}
 
 /** An opacity that fades in over one zoom level from `from`: pins and their names appear as the map comes close. */
 const fadeIn = (from: number) => ["interpolate", ["linear"], ["zoom"], from, 0, from + 1, 1] as unknown as number;
@@ -96,10 +175,8 @@ async function fetchTile(t: Tile, signal: AbortSignal): Promise<MapPin[]> {
  */
 /** The room the place panel takes on wide screens: its width plus the gap around it (a floating card). */
 function panelSpace() {
-  const css = getComputedStyle(document.documentElement);
-  const rem = parseFloat(css.fontSize) || 16;
-  const px = (v: string) => (v.trim().endsWith("rem") ? parseFloat(v) * rem : parseFloat(v)) || 0;
-  return (px(css.getPropertyValue("--panel-w")) || 440) + 2 * px(css.getPropertyValue("--panel-gap"));
+  // The panel is a column of its own beside the map (desktop), never over it: nothing to leave room for.
+  return 0;
 }
 
 /**
@@ -147,6 +224,25 @@ export function PlaceMap({
   const [timeline, setTimeline] = useState<{ event: PublicEvent; step: number } | null>(null);
   // First-visit tip: shown until the visitor opens their first story.
   const [showTip, setShowTip] = useState(false);
+  useEffect(() => {
+    let seen = true;
+    try {
+      seen = !!localStorage.getItem(HINT_KEY);
+    } catch {
+      // storage blocked: no hint (it would come back on every visit)
+    }
+    const p = new URLSearchParams(window.location.search);
+    const plain = window.location.pathname === MAP_PATH && ![...p.keys()].some((k) => !/^utm_/.test(k));
+    if (!seen && plain) queueMicrotask(() => setShowTip(true));
+  }, []);
+  /** অন্বেষণ, the featured pins, the district list: /api/explore. */
+  const explore = useExplore();
+  const exploreRef = useRef(explore);
+  useEffect(() => {
+    exploreRef.current = explore;
+  });
+  /** ঘুরে দেখুন's district list is open. */
+  const [tripsList, setTripsList] = useState(false);
   const tipMarker = useRef<Marker | null>(null);
   const tooltip = useRef<HTMLDivElement>(null);
   /** The chip chosen above the map (one category, or "has a video"); null = every pin. */
@@ -189,8 +285,6 @@ export function PlaceMap({
     () => (trip && tripState?.status === "ready" ? buildPlan(tripState.places, trip.budget, tripStart ?? undefined) : null),
     [trip, tripState, tripStart],
   );
-  /** The "সব ধরন" panel is open (the On this day card steps aside meanwhile). */
-  const [kindsPanel, setKindsPanel] = useState(false);
   /** Desktop: the pin under the pointer, previewed in a small card. */
   const [preview, setPreview] = useState<PinPreviewData | null>(null);
   /** The floating search, so the map knows where its visible area begins. */
@@ -320,9 +414,14 @@ export function PlaceMap({
    * visible: left of the panel on desktop; on phones, between the search bar
    * and the bottom sheet (whatever height it has).
    */
+  /** The zoom a focus is still flying to: a re-focus mid-flight (the sheet settling) keeps it. */
+  const focusZoom = useRef<number | null>(null);
   function focus(lng: number, lat: number, zoom?: number) {
     const map = mapRef.current;
     if (!map) return;
+    if (zoom === undefined && map.isMoving() && focusZoom.current !== null) zoom = focusZoom.current;
+    focusZoom.current = zoom ?? null;
+    if (zoom !== undefined) map.once("moveend", () => (focusZoom.current = null));
     focusPoint.current = { lng, lat };
     const wide = window.matchMedia("(min-width: 768px)").matches;
     // Half the panel's width (a CSS token), so the point sits in the middle of the visible map.
@@ -406,7 +505,7 @@ export function PlaceMap({
     tipMarker.current?.remove();
     tipMarker.current = null;
     try {
-      localStorage.setItem(TIP_KEY, "1");
+      localStorage.setItem(HINT_KEY, "1");
     } catch {
       // storage blocked: the tip may show again next visit
     }
@@ -430,6 +529,7 @@ export function PlaceMap({
     // A hand-written place is its own route: the area's page is too.
     if (selected) return router.push(url, { scroll: false });
     // One panel at a time; a collection, an event or a visit plan on the map ends.
+    setTripsList(false);
     setAiTarget(null);
     setOtd(null);
     setOtdPlace(null);
@@ -516,6 +616,7 @@ export function PlaceMap({
   /** EXPERIMENT: opens a live AI story for any named place on the base map. */
   function openAi(target: AiTarget, zoom?: number, source: PlaceSource = "map") {
     track("place_open", { slug: target.slug, place_name: target.name, source });
+    setTripsList(false);
     setCollPanel(false);
     setTimeOpen(false);
     setTripOpen(false);
@@ -562,6 +663,7 @@ export function PlaceMap({
     slug ? `/map?event=${encodeURIComponent(slug)}${at?.md ? `&on=${at.md}` : ""}${at?.step ? `&step=${at.step}` : ""}` : "/map?day=today";
   /** Opens the list (from the button) or an event (from the list or a shared link). */
   function openOtd(slug: string | null, place?: { lat: number; lng: number } | null, at?: { md: string; step: number | null }) {
+    setTripsList(false);
     setCollPanel(false);
     setTimeOpen(false);
     endTrip();
@@ -688,7 +790,12 @@ export function PlaceMap({
    * page is its own route; a map story is loaded and opened like a click on it.
    */
   async function openPlacePage(slug: string, source: PlaceSource) {
-    if (curatedRef.current.includes(slug)) return openAi({ name: slug, lat: 0, lng: 0, slug }, undefined, source);
+    if (curatedRef.current.includes(slug)) {
+      // A hand-written page opens on its own route; the map still moves to it when we know where it is.
+      const at = exploreRef.current?.pins.find((p) => p.slug === slug);
+      if (at) focus(at.lng, at.lat, 15);
+      return openAi({ name: slug, lat: 0, lng: 0, slug }, undefined, source);
+    }
     const d = await fetch(`/api/place/${slug}`)
       .then((r) => (r.ok ? (r.json() as Promise<{ target?: AiTarget; place?: AiPlace }>) : null))
       .catch(() => null);
@@ -790,6 +897,19 @@ export function PlaceMap({
     map.setPaintProperty("pin-labels", "text-opacity", district ? 1 : fadeIn(PIN_MIN_ZOOM + 1));
     setPreview(null);
   }, [ready, pinFilter, area, focused]);
+  // The featured places at country zoom: only on the plain map (not while an area, collection,
+  // event, time or plan is shown), and not the one that is open (its own amber pin is drawn).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const show = !focused && !area.division && !otd;
+    (map.getSource("featured") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: (show ? (explore?.pins ?? []) : [])
+        .filter((p) => !aiTarget || p.slug !== aiTarget.slug)
+        .map((p) => ({ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] }, properties: { slug: p.slug, label: p.label } })),
+    });
+  }, [ready, explore, focused, area.division, otd, aiTarget]);
   // The time map: draw what the chosen time holds (or nothing), frame it, and keep it in the address.
   const timeShown = useMemo(() => (time && timeItems ? itemsIn(timeItems, time, timeShow) : []), [time, timeItems, timeShow]);
   useEffect(() => {
@@ -984,6 +1104,7 @@ export function PlaceMap({
     const d = getDistrict(district);
     if (!d) return;
     if (selected) router.replace(areaPath("district", district), { scroll: false });
+    setTripsList(false);
     setAiTarget(null);
     setOtd(null);
     setOtdPlace(null);
@@ -1127,8 +1248,8 @@ export function PlaceMap({
   /** Closes a place, the day's events or a hand-written page, for the সংগ্রহ panel (no history games). */
   function leavePanels() {
     if (selected) router.replace(MAP_PATH, { scroll: false });
-    setTime(null);
-    setTimeOpen(false);
+    setTripsList(false);
+    closeTime();
     setArea(NO_AREA);
     setAreaInfo(false);
     setAiTarget(null);
@@ -1162,6 +1283,7 @@ export function PlaceMap({
     const view = new URLSearchParams(window.location.search).get("view");
     if (view === "collections") queueMicrotask(() => openCollections());
     else if (view === "time") queueMicrotask(() => openTime());
+    else if (view === "trips") queueMicrotask(() => openTripsList());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the map is ready
   }, [ready]);
   /** The home page's search (/map?q=…): the search box opens with it. */
@@ -1205,8 +1327,8 @@ export function PlaceMap({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      // The visitor's saved choice, or their browser's language (English browsers get English names).
-      const lang = initialMapLang();
+      // The visitor's saved choice, else Bangla (the map is for Bangla readers first).
+      const lang = initialMapLang("bn", false);
       mapLangRef.current = lang;
       setMapLangState(lang);
       const [maplibregl, style, areaShapes] = await Promise.all([import("maplibre-gl"), loadStyle(lang), import("@/lib/bd-area-shapes")]);
@@ -1251,7 +1373,21 @@ export function PlaceMap({
           const style = map.getStyle();
           const firstLabel = style.layers.find((l) => l.type === "symbol")?.id;
           map.addSource("outside", { type: "geojson", data: outsideMask() });
-          map.addLayer({ id: "outside", type: "fill", source: "outside", paint: { "fill-color": THEME.mapGround, "fill-antialias": false } }, firstLabel);
+          // A light dotted ground outside the border, so Bangladesh stands out without a hard frame.
+          const dots = dotPattern();
+          if (!map.hasImage("dots")) map.addImage("dots", dots.image, { pixelRatio: dots.pixelRatio });
+          map.addLayer({ id: "outside", type: "fill", source: "outside", paint: { "fill-pattern": "dots", "fill-antialias": false } }, firstLabel);
+          // A faint sea to the south, named.
+          map.addSource("sea", { type: "geojson", data: SEA });
+          map.addLayer({ id: "sea", type: "fill", source: "sea", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#dde7f1", "fill-opacity": 0.75 } }, firstLabel);
+          map.addLayer({
+            id: "sea-label",
+            type: "symbol",
+            source: "sea",
+            filter: ["==", ["geometry-type"], "Point"],
+            layout: { "text-field": "বঙ্গোপসাগর", "text-font": ["Noto Sans Italic"], "text-size": 15, "text-letter-spacing": 0 },
+            paint: { "text-color": "#7f97b2", "text-halo-color": "#eef3f8", "text-halo-width": 1 },
+          });
           map.addLayer(
             {
               id: "outside-border",
@@ -1265,6 +1401,8 @@ export function PlaceMap({
           // are lines; outside ones would be hidden as well, but a line crossing the border would
           // vanish too, so those stay (their roads are under the cover anyway).
           const inside = ["within", bangladeshShape()];
+          // The country's own name ("Bangladesh") in the middle of it: left out, the map is all Bangladesh.
+          for (const l of style.layers) if (/^(label_country|place_country)/.test(l.id)) map.setLayoutProperty(l.id, "visibility", "none");
           for (const l of style.layers) {
             if (l.type !== "symbol" || /highway|transportation|water_name|waterway|shield/.test(l.id)) continue;
             const current = map.getFilter(l.id);
@@ -1278,7 +1416,7 @@ export function PlaceMap({
           .then((d) => d && setAreaCounts(d))
           .catch(() => {});
         // A tap that isn't on one of our pins picks the division or district under it.
-        const ownLayers = ["pins", "coll-pins", "day-events", "time-places", "time-events", "trip-dots", ...EVENT_CLICK_LAYERS];
+        const ownLayers = ["featured", "pins", "coll-pins", "day-events", "time-places", "time-events", "trip-dots", ...EVENT_CLICK_LAYERS];
         map.on("click", (e) => {
           const layers = ownLayers.filter((id) => map.getLayer(id));
           if (map.queryRenderedFeatures(e.point, { layers }).length) return;
@@ -1561,14 +1699,14 @@ export function PlaceMap({
           id: "ai-target",
           type: "circle",
           source: "ai-target",
-          paint: { "circle-radius": 13, "circle-color": THEME.accentHalo, "circle-stroke-color": THEME.accent, "circle-stroke-width": 2 },
+          paint: { "circle-radius": 13, "circle-color": "rgba(255,198,92,0.25)", "circle-stroke-color": FEATURED, "circle-stroke-width": 2 },
         }, "pins");
         // A solid centre dot, so the exact spot is clear at any zoom.
         map.addLayer({
           id: "ai-target-dot",
           type: "circle",
           source: "ai-target",
-          paint: { "circle-radius": 4, "circle-color": THEME.accent, "circle-stroke-color": THEME.white, "circle-stroke-width": 1.5 },
+          paint: { "circle-radius": 4, "circle-color": FEATURED, "circle-stroke-color": THEME.ink, "circle-stroke-width": 1.5 },
         }, "pins");
         // Desktop hover preview: a small card above the pin (below it near the top of the map).
         let hovered = "";
@@ -1622,6 +1760,51 @@ export function PlaceMap({
           map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
           map.on("mouseleave", id, () => (map.getCanvas().style.cursor = ""));
         }
+        // Bangladesh only: zoomed out no further than the whole country fills the map, and kept over it.
+        if (BANGLADESH_ONLY) {
+          lockToBangladesh(map);
+          let t: ReturnType<typeof setTimeout> | undefined;
+          map.on("resize", () => {
+            clearTimeout(t);
+            t = setTimeout(() => lockToBangladesh(map), 150);
+          });
+        }
+        // The featured places, amber, at country zoom (city zoom shows every pin instead).
+        map.addSource("featured", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        marker("pin-featured", { width: 22, fill: FEATURED, stroke: THEME.ink, strokeWidth: 1.5, dot: THEME.ink });
+        map.addLayer({
+          id: "featured",
+          type: "symbol",
+          source: "featured",
+          maxzoom: PIN_MIN_ZOOM,
+          layout: {
+            "icon-image": "pin-featured",
+            "icon-anchor": "bottom",
+            "icon-offset": TIP,
+            "icon-allow-overlap": true,
+            "text-field": ["get", "label"],
+            "text-font": ["Noto Sans Bold"],
+            "text-size": 12.5,
+            "text-offset": [0, 0.3],
+            "text-anchor": "top",
+            "text-optional": true,
+          },
+          paint: { "text-color": THEME.ink, "text-halo-color": THEME.white, "text-halo-width": 1.5 },
+        });
+        map.on("click", "featured", (e: MapLayerMouseEvent) => {
+          const slug = e.features?.[0]?.properties?.slug;
+          if (typeof slug === "string") void openPlaceRef.current(slug, "pin");
+        });
+        map.on("mouseenter", "featured", () => (map.getCanvas().style.cursor = "pointer"));
+        map.on("mouseleave", "featured", () => (map.getCanvas().style.cursor = ""));
+        // The open place: an amber pin over its ring.
+        marker("pin-selected", { width: 26, fill: FEATURED, stroke: THEME.ink, strokeWidth: 1.5, dot: THEME.ink });
+        map.addLayer({
+          id: "ai-target-pin",
+          type: "symbol",
+          source: "ai-target",
+          layout: { "icon-image": "pin-selected", "icon-anchor": "bottom", "icon-offset": TIP, "icon-allow-overlap": true, "icon-ignore-placement": true },
+        });
         setReady(true);
         setMapObj(map);
 
@@ -1742,12 +1925,30 @@ export function PlaceMap({
 
   const areaLevel: AreaLevel | null = area.district ? "district" : area.division ? "division" : null;
   const areaSlug = area.district ?? area.division;
-  const panelOpen = Boolean(selected || aiTarget || otd || collPanel || timeOpen || tripOpen || (areaInfo && areaSlug));
+  const panelOpen = Boolean(selected || aiTarget || otd || collPanel || timeOpen || tripOpen || tripsList || (areaInfo && areaSlug));
   const section: MapSection = otd ? "otd" : coll || collPanel ? "collections" : time || timeOpen ? "time" : "map";
   const tabBar = !panelOpen;
+  const railActive: RailItem = tripsList || trip ? "trips" : section;
+
+  /** ঘুরে দেখুন: the districts with a plan (the panel's list). */
+  function openTripsList() {
+    leavePanels();
+    setCollPanel(false);
+    if (coll) closeCollection();
+    setTripsList(true);
+  }
+  /** The rail (desktop) and the tab bar's items. */
+  function pickRail(id: RailItem) {
+    if (id === "map") plainMap();
+    else if (id === "collections") openCollections();
+    else if (id === "time") openTime();
+    else if (id === "otd") openOtd(null);
+    else openTripsList();
+  }
 
   /** "মানচিত্র": the whole country again (closes any panel, the collection and the chosen area), at "/map". */
   function plainMap() {
+    setTripsList(false);
     setCollPanel(false);
     closeTime();
     if (coll) closeCollection();
@@ -1811,28 +2012,30 @@ export function PlaceMap({
 
   return (
     <div className={`map-shell relative h-dvh min-h-[420px] w-full overflow-hidden ${tabBar ? "with-tabbar" : ""}`}>
+      {/* Desktop: the rail on the left. */}
+      <MapRail active={railActive} onPick={pickRail} />
+      {/* The map's own area: between the rail and the panel column on desktop, the whole screen on phones. */}
+      <div className="absolute inset-y-0 start-0 end-0 md:start-[var(--rail-w)] md:end-[var(--panel-w)]">
       {/* MapLibre's CSS forces position: relative on the map element, so a wrapper does the positioning. */}
       <div className="absolute inset-0">
-        <div ref={container} className="h-full w-full bg-[var(--map-ground)]" aria-label="ঐতিহাসিক স্থানের মানচিত্র" />
+        <div ref={container} className="map-dots h-full w-full bg-[var(--map-ground)]" aria-label="ঐতিহাসিক স্থানের মানচিত্র" />
       </div>
 
       {/* The floating top bar: brand, sections, search (with near me), map language, more. Phones: search only. */}
       <div
         ref={overlayRef}
-        className={`pointer-events-none absolute inset-x-0 top-0 z-30 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] md:z-auto md:p-4 ${panelOpen ? "md:pe-[calc(var(--panel-w)+2rem)]" : ""}`}
+        className="pointer-events-none absolute inset-x-0 top-0 z-30 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] md:z-auto md:p-4"
       >
         <div className="flex flex-wrap items-center gap-2 md:gap-3">
-        <Brand />
-        <SectionNav section={section} onMap={plainMap} onTime={() => openTime()} onCollections={openCollections} onOtd={() => openOtd(null)} />
-        <div className="pointer-events-auto w-full min-w-0 md:w-[360px] md:max-w-full md:flex-initial">
+        <div className="pointer-events-auto w-full min-w-0 md:w-[380px] md:max-w-full md:flex-initial">
           <SearchBox
             key={startQuery ?? ""}
             initialQuery={startQuery}
             leading={
               <>
-                <span className="md:hidden">
+                <Link href="/" aria-label="Place & Past: হোম পেজ" className="rounded-full md:hidden">
                   <BrandMark />
-                </span>
+                </Link>
                 <svg viewBox="0 0 20 20" className="hidden size-[18px] shrink-0 text-muted md:ms-2.5 md:block" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
                   <circle cx="9" cy="9" r="5.5" />
                   <path d="m13.2 13.2 3.8 3.8" strokeLinecap="round" />
@@ -1865,9 +2068,9 @@ export function PlaceMap({
             }
           />
         </div>
-        {!panelOpen && <LangSwitch lang={mapLang} onChange={chooseLang} className="pointer-events-auto hidden shadow-float md:flex" />}
-        {!panelOpen && <MoreMenu />}
         </div>
+        {/* Phones: today's date, a way into আজকের দিনে. */}
+        {!panelOpen && !coll && !time && !area.division && <TodayPill data={explore} onClick={() => openOtd(null)} />}
 
         {!coll && !otd && !timeline && !time && (
           // Where on the map: বাংলাদেশ › বিভাগ › জেলা (phones: not over a sheet).
@@ -1875,7 +2078,7 @@ export function PlaceMap({
             <AreaTrail
               sel={area}
               infoOpen={areaInfo}
-              hint={!pinsShown}
+              hint={false}
               onCountry={() => showCountry()}
               onDivision={(slug) => selectArea("division", slug)}
               onInfo={toggleAreaInfo}
@@ -1906,7 +2109,7 @@ export function PlaceMap({
           !time &&
           !trip && (
             <div className={panelOpen ? "hidden md:block" : undefined}>
-              <CategoryChips kinds={pinKinds} videos={pinVideos} value={pinFilter} onChange={setPinFilter} onPanel={setKindsPanel} />
+              <CategoryChips kinds={pinKinds} videos={pinVideos} value={pinFilter} onChange={setPinFilter} />
             </div>
           )
         )}
@@ -2031,7 +2234,7 @@ export function PlaceMap({
       )}
       {/* Wide screens: the time controls along the bottom, beside the panel (phones: inside the sheet). */}
       {time && !timeline && (
-        <div className={`pointer-events-none absolute start-4 bottom-4 z-10 hidden md:block ${panelOpen ? "end-[calc(var(--panel-w)+6rem)]" : "end-24"}`}>
+        <div className="pointer-events-none absolute start-4 end-24 bottom-4 z-10 hidden md:block">
           <div className="pointer-events-auto mx-auto max-w-4xl rounded-3xl bg-card p-4 shadow-menu">
             <TimeControls
               items={timeItems}
@@ -2092,42 +2295,37 @@ export function PlaceMap({
         </button>
       )}
 
-      {/* "On this day": the day's first story, bottom left (phones: above the tab bar). */}
-      {!panelOpen && !time && !trip && !showTip && nearest.length === 0 && !kindsPanel && (
-        <div className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--tabbar-h)+2rem)] z-10 md:inset-x-auto md:start-4 md:bottom-4">
-          <OnThisDayCard
-            onPick={(e) => openOtd(e.slug, e.lat !== null && e.lng !== null ? { lat: e.lat, lng: e.lng } : null, { md: e.md, step: e.step })}
-            onAll={() => openOtd(null)}
-          />
-        </div>
-      )}
-
-      {/* Wide screens, plain map: a slim footer at the bottom centre (phones: the same links are under আরও). */}
-      {!panelOpen && !time && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 hidden justify-center xl:flex">
-          <nav aria-label="সাইট" className="pointer-events-auto flex items-center gap-3 rounded-full bg-card/95 py-1 ps-4 pe-1.5 text-micro text-muted shadow-float backdrop-blur">
-            <span>© Place &amp; Past</span>
-            <a href="/about" className="hover:text-ink">
-              আমাদের কথা
-            </a>
-            <a href="/privacy" className="hover:text-ink">
-              গোপনীয়তা নীতি
-            </a>
-            <SocialLinks size="size-4" className="-my-1" />
-          </nav>
+      {/* First visit only: how to start. */}
+      {showTip && !panelOpen && !time && !coll && nearest.length === 0 && (
+        <div className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--tabbar-h)+3.5rem)] z-10 flex justify-center md:bottom-8">
+          <FirstVisitHint onClose={dismissTip} />
         </div>
       )}
 
       {/* Zoom (desktop), above the attribution line. */}
-      <div className={`pointer-events-none absolute end-4 bottom-10 z-10 ${panelOpen ? "md:end-[calc(var(--panel-w)+2rem)]" : ""}`}>
+      <div className="pointer-events-none absolute end-4 bottom-10 z-10">
         <ZoomButtons onZoom={(by) => (by > 0 ? mapRef.current?.zoomIn() : mapRef.current?.zoomOut())} />
       </div>
+      </div>
+
+      {/* Desktop: the right column when nothing else is open. */}
+      {!panelOpen && (
+        <ExplorePanel
+          data={explore}
+          onEvent={(e) => openOtd(e.slug, e.lat !== null && e.lng !== null ? { lat: e.lat, lng: e.lng } : null, { md: e.md, step: e.step })}
+          onAllDays={() => openOtd(null)}
+          onCollection={(slug) => void openCollection(slug)}
+          onAllCollections={openCollections}
+          onPlace={(slug) => void openPlacePage(slug, "explore")}
+        />
+      )}
+      {tripsList && <TripsList data={explore} onPick={(d) => openTrip(d)} onClose={() => setTripsList(false)} />}
 
       {/* First visit to the plain map: "what happened on your birthday?" (once per browser). */}
       <BirthdayPopup />
 
       {/* Phones: the tab bar, while nothing covers the map. */}
-      {tabBar && <TabBar section={section} onMap={plainMap} onTime={() => openTime()} onCollections={openCollections} onOtd={() => openOtd(null)} lang={mapLang} onLang={chooseLang} />}
+      {tabBar && <TabBar section={section} onMap={plainMap} onTime={() => openTime()} onTrips={openTripsList} onCollections={openCollections} onOtd={() => openOtd(null)} lang={mapLang} onLang={chooseLang} />}
     </div>
   );
 }
