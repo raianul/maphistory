@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { LikeButton } from "@/components/jela/LikeButton";
 import { ListActions } from "@/components/jela/ListActions";
+import { TurnstileProvider } from "@/components/jela/Turnstile";
 import { firstPicks, ListBody, listTitle, TeamBadge } from "@/components/jela/ListBits";
 import { FacebookIcon, YoutubeIcon } from "@/components/SocialLinks";
 import { getDistrict } from "@/lib/bd-areas";
 import { featureOn } from "@/lib/features";
 import { getList } from "@/lib/jela/db";
+import { likesOf, monthBest } from "@/lib/jela/rank";
 import { pageVisitor } from "@/lib/jela/request";
 import { builderPath, cardPath, isListId, jelaPath, listPath, possessive } from "@/lib/jela/shared";
 import { FACEBOOK_URL, YOUTUBE_URL } from "@/lib/links";
@@ -18,11 +21,12 @@ export const dynamic = "force-dynamic";
 async function load(slug: string, id: string) {
   const d = getDistrict(slug);
   if (!d || !isListId(id)) return null;
-  const found = await getList(id, await pageVisitor());
+  const visitor = await pageVisitor();
+  const found = await getList(id, visitor);
   if (!found || found.list.district !== slug) return null;
   // Not public: only its maker sees it.
   if (found.list.status !== "public" && !found.mine) return null;
-  return { d, ...found };
+  return { d, visitor, ...found };
 }
 
 export async function generateMetadata({ params }: PageProps<"/jela/[slug]/list/[id]">): Promise<Metadata> {
@@ -49,7 +53,10 @@ export default async function JelaListPage({ params, searchParams }: PageProps<"
   const { slug, id } = await params;
   const found = await load(slug, id);
   if (!found) notFound();
-  const { d, list, mine } = found;
+  const { d, list, mine, visitor } = found;
+  const isPublic = list.status === "public";
+  const [likes, best] = isPublic ? await Promise.all([likesOf([list.id], visitor), monthBest(d.slug)]) : [null, null];
+  const like = likes?.get(list.id);
   const fresh = mine && (await searchParams).new === "1";
   const of = possessive(d.name_bn);
   const date = new Date(list.created_at).toLocaleDateString("bn-BD", { day: "numeric", month: "long", timeZone: "Asia/Dhaka" });
@@ -61,6 +68,7 @@ export default async function JelaListPage({ params, searchParams }: PageProps<"
       <header className="mt-3">
         <p className="flex flex-wrap items-center gap-2 text-meta text-muted">
           {list.team ? <TeamBadge /> : <span>পাঠকের তালিকা</span>} · {date}
+          {best?.list.id === list.id && <span className="rounded-full bg-[#FFF3D6] px-2 py-0.5 text-micro font-semibold text-[#8a5a12]">এই মাসের সেরা</span>}
         </p>
         <h1 className="mt-1 text-display font-bold tracking-tight">{fresh ? "আপনার কার্ড তৈরি" : listTitle(list, d.name_bn)}</h1>
       </header>
@@ -81,6 +89,15 @@ export default async function JelaListPage({ params, searchParams }: PageProps<"
         height={1350}
         className="mt-4 aspect-[4/5] w-full rounded-2xl bg-[#15112A] shadow-sm"
       />
+
+      <TurnstileProvider siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null} action="jela_like">
+        {like && (
+          <div className="mt-3 flex items-center justify-center gap-2">
+            <LikeButton id={list.id} likes={like.likes} mine={like.mine} own={mine} />
+            <span className="text-micro text-muted">{mine ? "আপনার তালিকা · অন্যরা ❤ দিতে পারেন" : "এক ফোন থেকে একবার ❤"}</span>
+          </div>
+        )}
+      </TurnstileProvider>
 
       <ListActions
         id={list.id}

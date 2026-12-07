@@ -233,24 +233,35 @@ export async function setRankThreshold(n: number, by?: string): Promise<void> {
 
 // ── Admin ─────────────────────────────────────────────────────────────────────────────────
 
-export type AdminJelaList = JelaList & { moderation: { reason?: string; text?: string | null } | null; reports: number };
+export type AdminJelaList = JelaList & { moderation: { reason?: string; text?: string | null } | null; reports: number; likes_held?: boolean };
 
 /** The newest lists (all statuses), for Admin → আমার জেলা. */
 export async function adminLists(filter: { district?: string; status?: JelaStatus } = {}, limit = 200): Promise<{ lists: AdminJelaList[]; ready: boolean }> {
-  let q = db().from("jela_lists").select(`${LIST_COLUMNS},moderation,reports`).order("created_at", { ascending: false }).limit(limit);
-  if (filter.district) q = q.eq("district", filter.district);
-  if (filter.status) q = q.eq("status", filter.status);
-  const { data, error } = await q;
+  const query = (columns: string) => {
+    let q = db().from("jela_lists").select(columns).order("created_at", { ascending: false }).limit(limit);
+    if (filter.district) q = q.eq("district", filter.district);
+    if (filter.status) q = q.eq("status", filter.status);
+    return q;
+  };
+  let res = await query(`${LIST_COLUMNS},moderation,reports,likes_held`);
+  // Before the phase 1b migration there is no likes_held.
+  if (res.error?.code === "42703") res = await query(`${LIST_COLUMNS},moderation,reports`);
+  const { data, error } = res;
   if (error) {
     if (missing(error.code)) return { lists: [], ready: false };
     throw new Error(`Database: ${error.message}`);
   }
-  return { lists: (data ?? []).map((r) => ({ ...toList(r), moderation: (r.moderation as AdminJelaList["moderation"]) ?? null, reports: (r.reports as number) ?? 0 })), ready: true };
+  const rows = (data ?? []) as unknown as Record<string, unknown>[];
+  return {
+    lists: rows.map((r) => ({ ...toList(r), moderation: (r.moderation as AdminJelaList["moderation"]) ?? null, reports: (r.reports as number) ?? 0, likes_held: !!r.likes_held })),
+    ready: true,
+  };
 }
 
 /** The admin sets a list's status or marks it as the team's. */
-export async function updateListAdmin(id: string, change: { status?: JelaStatus; team?: boolean }): Promise<void> {
+export async function updateListAdmin(id: string, change: { status?: JelaStatus; team?: boolean; likes_held?: boolean }): Promise<void> {
   const patch: Record<string, unknown> = {};
+  if (typeof change.likes_held === "boolean") patch.likes_held = change.likes_held;
   if (change.status) patch.status = change.status;
   if (typeof change.team === "boolean") patch.team = change.team;
   if (!Object.keys(patch).length) return;

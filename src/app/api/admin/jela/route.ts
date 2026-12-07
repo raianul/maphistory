@@ -7,7 +7,8 @@ import { isListId, type JelaStatus } from "@/lib/jela/shared";
  * Admin → আমার জেলা.
  *   GET  ?district=&status=           → { lists, ready, threshold }
  *   PUT  { threshold: 5 }             → the "জেলার সেরা" threshold (lists a district needs)
- *   PATCH { id, status?, team? }      → hide / show a list, or mark it "Place & Past টিমের তালিকা"
+ *   PATCH { id, status?, team?, likes_held? } → hide / show a list, mark it "Place & Past টিমের তালিকা",
+ *                                      or release likes held after a burst
  */
 const noStore = { "Cache-Control": "no-store" };
 const STATUSES: JelaStatus[] = ["public", "private", "hidden"];
@@ -52,13 +53,14 @@ export async function PUT(req: Request) {
 export async function PATCH(req: Request) {
   const admin = await requireAdmin(req);
   if (admin instanceof Response) return admin;
-  const body = (await req.json().catch(() => null)) as { id?: unknown; status?: unknown; team?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { id?: unknown; status?: unknown; team?: unknown; likes_held?: unknown } | null;
   const id = typeof body?.id === "string" ? body.id : "";
   const status = STATUSES.includes(body?.status as JelaStatus) ? (body!.status as JelaStatus) : undefined;
   const team = typeof body?.team === "boolean" ? body.team : undefined;
-  if (!isListId(id) || (status === undefined && team === undefined)) return Response.json({ error: "Expected { id, status? , team? }" }, { status: 400 });
+  const likes_held = typeof body?.likes_held === "boolean" ? body.likes_held : undefined;
+  if (!isListId(id) || (status === undefined && team === undefined && likes_held === undefined)) return Response.json({ error: "Expected { id, status? , team? }" }, { status: 400 });
   try {
-    await updateListAdmin(id, { status, team });
+    await updateListAdmin(id, { status, team, likes_held });
     return Response.json({ ok: true }, { headers: noStore });
   } catch (e) {
     console.error(e);

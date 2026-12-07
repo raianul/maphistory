@@ -7,6 +7,7 @@ import type { AreaCountsData, AreaSelection } from "@/lib/area-layers";
 import type { MapPin } from "@/lib/map-pin";
 import { AiPanel } from "./AiPanel";
 import { useFeature } from "./Features";
+import { possessive } from "@/lib/jela/shared";
 import { TripEntry } from "./TripPlan";
 
 const bn = (n: number) => n.toLocaleString("bn-BD", { useGrouping: false });
@@ -44,6 +45,7 @@ export function AreaPanel({
   onClose: () => void;
 }) {
   const trip = useFeature("trip");
+  const jela = useFeature("jela");
   const target = areaStoryTarget(level, slug);
   if (!target) return null;
   return (
@@ -60,11 +62,31 @@ export function AreaPanel({
           <>
             {/* A plan needs at least two places to choose between. */}
             {trip && onTrip && (pins?.length ?? 0) >= 2 && <TripEntry name={getDistrict(slug)?.name_bn ?? ""} href={tripPath(slug)} onOpen={onTrip} />}
+            {jela && <JelaEntry slug={slug} />}
             <DistrictPlaces district={slug} pins={pins} onPlace={onPlace} onDivision={onDivision} />
           </>
         )
       }
     />
+  );
+}
+
+/** "আমার জেলার সেরা ৩": the district's lists page, from its panel. */
+function JelaEntry({ slug }: { slug: string }) {
+  const name = getDistrict(slug)?.name_bn ?? "";
+  return (
+    <a href={`/jela/${slug}`} className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-start transition-colors hover:border-accent hover:bg-hover">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#FFC65C] font-bold text-[#15112A]" aria-hidden>
+        ৩
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold">আপনার {possessive(name)} সেরা ৩</span>
+        <span className="block text-meta text-ink-2">পাঠকদের তালিকা দেখুন, নিজেরটা বানিয়ে শেয়ার করুন</span>
+      </span>
+      <span className="text-accent" aria-hidden>
+        →
+      </span>
+    </a>
   );
 }
 
