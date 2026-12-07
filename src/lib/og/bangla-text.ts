@@ -28,7 +28,7 @@ async function harfbuzz(): Promise<Hb> {
 }
 
 /** A font file in public/fonts, read once: Hind Siliguri (Bangla), or Fraunces for the wordmark. */
-export type FontFile = `HindSiliguri-${"Regular" | "SemiBold"}` | "Fraunces-SemiBold" | "Fraunces-SemiBoldItalic";
+export type FontFile = `HindSiliguri-${"Regular" | "SemiBold" | "Bold"}` | "Fraunces-SemiBold" | "Fraunces-SemiBoldItalic" | "BalooDa2-ExtraBold";
 function font(name: FontFile): Promise<Uint8Array> {
   const file = join(process.cwd(), "public", "fonts", `${name}.ttf`);
   if (!fonts.has(file)) fonts.set(file, readFile(file));

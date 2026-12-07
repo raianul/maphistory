@@ -46,8 +46,20 @@ export function wordParts(p: JelaPick): { word: string; meaning: string | null }
   return m ? { word: m[1].trim(), meaning: m[2].trim() } : { word: p.name, meaning: null };
 }
 
+/** "মানে: কে · উদাহরণ: কেডা আইছে?" → its meaning and example. */
+export function buliReason(reason: string): { meaning: string; example: string | null } {
+  const [m, ex] = reason.split(/\s+·\s+উদাহরণ\s*[:ঃ]\s*/);
+  return { meaning: m.replace(/^\s*মানে\s*[:ঃ]\s*/, "").trim(), example: ex?.replace(/^["“”]+|["“”]+$/g, "").trim() || null };
+}
+
+export const buliReasonText = (meaning: string, example: string | null) => `মানে: ${meaning}${example ? ` · উদাহরণ: ${example}` : ""}`;
+
 /** "মানে: কোথায়" → "কোথায়": a suggestion's reason as a meaning. */
-export const meaningOf = (reason: string) => reason.replace(/^\s*মানে\s*[:ঃ]\s*/, "").trim();
+export const meaningOf = (reason: string) =>
+  reason
+    .split(/\s+·\s+উদাহরণ/)[0]
+    .replace(/^\s*মানে\s*[:ঃ]\s*/, "")
+    .trim();
 export type JelaItems = Partial<Record<JelaCategory, JelaPick[]>>;
 
 /** A suggestion to pick from: one of our places in the district, or an AI-prepared one. */
@@ -142,7 +154,7 @@ export const ofPlace = possessive;
 export const jelaPath = (district: string) => `/jela/${district}`;
 export const builderPath = (district: string, category?: JelaCategory) => `/jela/${district}/banan${category ? `?c=${category}` : ""}`;
 export const listPath = (district: string, id: string, category?: JelaCategory) => `/jela/${district}/list/${id}${category ? `?c=${category}` : ""}`;
-export const cardPath = (id: string, updatedAt: string, format?: "post", only?: JelaCategory) =>
+export const cardPath = (id: string, updatedAt: string, format?: "post" | "story", only?: JelaCategory) =>
   `/og/jela/${id}?v=${Date.parse(updatedAt).toString(36)}${format ? `&format=${format}` : ""}${only ? `&only=${only}` : ""}`;
 
 /** A list's id: 8 lowercase letters and digits. */

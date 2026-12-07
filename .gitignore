@@ -54,3 +54,4 @@ next-env.d.ts
 *.wav
 *.flac
 *.mp3
+buli-check.json

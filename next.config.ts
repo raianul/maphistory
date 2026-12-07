@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   // The share-card routes read fonts and photos from public/ at run time; ship them with those
   // server functions.
   outputFileTracingIncludes: {
-    "/og/**": ["./public/fonts/HindSiliguri-*.ttf", "./public/media/**/*"],
+    "/og/**": ["./public/fonts/HindSiliguri-*.ttf", "./public/fonts/BalooDa2-*.ttf", "./public/media/**/*"],
   },
   turbopack: {
     rules: {

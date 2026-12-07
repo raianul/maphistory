@@ -59,9 +59,9 @@ export function ListCard({
         </div>
       )}
       {/* eslint-disable-next-line @next/next/no-img-element -- a generated card, shown as is */}
-      <img src={card} alt={alt} width={1080} height={1350} className="mt-3 aspect-[4/5] w-full rounded-2xl bg-[#15112A] shadow-sm" />
+      <img src={card} alt={alt} width={1080} height={1350} className={`mt-3 aspect-[4/5] w-full rounded-2xl shadow-sm ${only === "dialect" ? "bg-[#FFC65C]" : "bg-[#15112A]"}`} />
       {children}
-      <ListActions {...actions} url={`${actions.url}?c=${only}`} card={card} category={only} />
+      <ListActions {...actions} url={`${actions.url}?c=${only}`} card={card} category={only} storyCard={only === "dialect" ? cardPath(id, updatedAt, "story", only) : undefined} />
     </>
   );
 }

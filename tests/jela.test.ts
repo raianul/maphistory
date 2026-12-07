@@ -222,3 +222,26 @@ describe("বুলি: word and meaning", () => {
     expect(listPath("sylhet", "ab12cd34", "dialect")).toBe("/jela/sylhet/list/ab12cd34?c=dialect");
   });
 });
+
+describe("বুলি check", async () => {
+  const { buliReason, buliReasonText, parseBuli } = await import("../src/lib/jela/buli");
+
+  it("reads and writes a meaning with its example", () => {
+    expect(buliReason("মানে: কোথায়")).toEqual({ meaning: "কোথায়", example: null });
+    expect(buliReason(buliReasonText("কে", "কেডা আইছে?"))).toEqual({ meaning: "কে", example: "কেডা আইছে?" });
+    expect(meaningOf(buliReasonText("কে", "কেডা আইছে?"))).toBe("কে");
+  });
+
+  it("takes the model's corrections for known ids only", () => {
+    const rows = [
+      { id: 1, name: "ক্যাডা", reason: "মানে: কোথায়" },
+      { id: 2, name: "মোগো", reason: "মানে: আমাদের" },
+    ];
+    const answer = JSON.stringify({ words: [{ id: 1, meaning: "কে", example: "“ক্যাডা আইছে?”", keep: true }, { id: 2, meaning: "আমাদের", example: "মোগো বাড়ি", keep: true }, { id: 9, meaning: "x" }] });
+    const out = parseBuli(rows, answer);
+    expect(out.map((c) => [c.name, c.meaning, c.example, c.changed])).toEqual([
+      ["ক্যাডা", "কে", "ক্যাডা আইছে?", true],
+      ["মোগো", "আমাদের", "মোগো বাড়ি", false],
+    ]);
+  });
+});
