@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ago } from "@/lib/format";
 import type { HomeAdminData } from "@/lib/home-data";
-import { HOME_LIMITS, HOME_SECTIONS, type HomeSettings } from "@/lib/home-page";
+import { HOME_LIMITS, HOME_MODES, HOME_SECTIONS, type HomeMode, type HomeSettings } from "@/lib/home-page";
 import { adminFetch } from "@/lib/supabase-browser";
 import { AdminApp } from "./AdminApp";
 
@@ -115,6 +115,30 @@ function HomePage() {
           the defaults shown here.
         </p>
       )}
+
+      {/* Which home page: the বুলি launch page, or the map home page (the backup). */}
+      <section aria-labelledby="h-mode">
+        <h2 id="h-mode" className="text-lead font-bold">
+          Which home page
+        </h2>
+        <p className="mt-0.5 text-meta text-muted">
+          বুলি: the district map and the বুলি card (the sections below don&apos;t apply to it). মানচিত্র: the map home page with the sections below. Save to switch.
+        </p>
+        <div role="radiogroup" aria-labelledby="h-mode" className="mt-3 flex flex-wrap gap-2">
+          {(Object.keys(HOME_MODES) as HomeMode[]).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={draft.mode === m}
+              onClick={() => setDraft({ ...draft, mode: m })}
+              className={`flex h-11 items-center rounded-full border px-4 text-meta ${draft.mode === m ? "border-accent bg-accent font-semibold text-on-accent" : "border-line-strong bg-card text-ink-2"}`}
+            >
+              {HOME_MODES[m]}
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Sections: on/off and order. */}
       <section aria-labelledby="h-sections">

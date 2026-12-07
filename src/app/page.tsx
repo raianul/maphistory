@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { Noto_Serif_Bengali } from "next/font/google";
 import Link from "next/link";
+import { BuliHome } from "@/components/home/BuliHome";
 import { HeroMap } from "@/components/home/HeroMap";
 import { LogoMark, Wordmark } from "@/components/Logo";
 import { FacebookIcon, YoutubeIcon } from "@/components/SocialLinks";
@@ -9,18 +9,19 @@ import { dayLabel, dayPath } from "@/lib/events/days";
 import type { PublicEventCard } from "@/lib/events/public";
 import { featureOn } from "@/lib/features";
 import { homeData, type HomeData } from "@/lib/home-data";
+import { buliData } from "@/lib/jela/buli-data";
 import { shownSections, type HomeSectionId } from "@/lib/home-page";
+import { serifBn } from "@/lib/fonts";
 import { FACEBOOK_URL, MAP_PATH, YOUTUBE_URL } from "@/lib/links";
 import { SITE } from "@/lib/places";
 
-// Headings only (Bangla serif); the body stays Hind Siliguri from the layout.
-const serif = Noto_Serif_Bengali({ variable: "--font-serif-bn", subsets: ["bengali"], weight: ["600", "700"], display: "swap" });
+const serif = serifBn;
 
 const title = `বাংলাদেশের ইতিহাস, মানচিত্রে: প্রতিটি জায়গার অচেনা গল্প | ${SITE.name}`;
 const description =
   "বাংলাদেশের প্রতিটি জায়গার ইতিহাস, মানচিত্রে: আজকের দিনে কী ঘটেছিল, ধাপে ধাপে সময়রেখা, জেলা ঘুরে দেখার পরিকল্পনা, আর মসজিদ, মন্দির, প্রাসাদ, দুর্গ, স্মৃতিসৌধের গল্প, ছবি ও ভিডিও-সহ।";
 
-export const metadata: Metadata = {
+const mapMetadata: Metadata = {
   title: { absolute: title },
   description,
   alternates: { canonical: "/", languages: { bn: "/", "x-default": "/" } },
@@ -37,6 +38,22 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title, description, images: ["/og/home"] },
 };
 
+const buliTitle = `আপনার জেলার বুলি কী? এক দেশ, ৬৪ জেলা, ৬৪ রকম বাংলা | ${SITE.name}`;
+const buliDescription = "আপনার জেলার সেরা ৩টি আঞ্চলিক বুলি বেছে নিন, কার্ড বানিয়ে শেয়ার করুন। বাংলাদেশের ৬৪ জেলার বুলির মানচিত্র। লগইন লাগবে না।";
+const buliMetadata: Metadata = {
+  title: { absolute: buliTitle },
+  description: buliDescription,
+  alternates: { canonical: "/", languages: { bn: "/", "x-default": "/" } },
+  openGraph: { type: "website", locale: "bn_BD", siteName: SITE.name, url: "/", title: buliTitle, description: buliDescription, images: [{ url: "/og/jela/district/dhaka", width: 1200, height: 630 }] },
+  twitter: { card: "summary_large_image", title: buliTitle, description: buliDescription, images: ["/og/jela/district/dhaka"] },
+};
+
+/** The page the admin chose (Admin → হোম পেজ): the বুলি page, or the map home page. */
+export async function generateMetadata(): Promise<Metadata> {
+  const [data, jela] = await Promise.all([homeData(), featureOn("jela")]);
+  return data.settings.mode !== "map" && jela ? buliMetadata : mapMetadata;
+}
+
 // Server-rendered from cached data (10 minutes; the admin's changes drop the cache at once).
 export const revalidate = 600;
 
@@ -47,7 +64,8 @@ const card = "rounded-2xl border border-line bg-card";
 const eventUrl = (e: PublicEventCard) => `${MAP_PATH}?event=${encodeURIComponent(e.slug)}${e.md ? `&on=${e.md}` : ""}${e.step ? `&step=${e.step}` : ""}`;
 
 export default async function Home() {
-  const [data, birthday, trip, jela] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip"), featureOn("jela")]);
+  const [data, birthday, trip, jela, map] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip"), featureOn("jela"), featureOn("map")]);
+  if (data.settings.mode !== "map" && jela) return <BuliHome data={data} buli={await buliData()} mapOn={map} />;
   const shown = shownSections(data.settings).filter((s) => s !== "trips" || trip);
   // With videos to show, the follow box joins their row as the last card.
   const withFollow = shown.includes("follow") && shown.includes("video") && data.videos.length > 0;
