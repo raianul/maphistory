@@ -8,11 +8,12 @@ import {
   bn,
   FREE_TEXT_MAX,
   filledCategories,
+  isRequired,
   JELA_CATEGORIES,
-  MIN_CATEGORIES,
   NICKNAME_MAX,
   PICKS_PER_CATEGORY,
   possessive,
+  REQUIRED_CATEGORIES,
   type JelaCandidate,
   type JelaCategory,
   type JelaItems,
@@ -20,10 +21,12 @@ import {
 } from "@/lib/jela/shared";
 
 /*
- * "আমার জেলার সেরা ৩": one category at a time. Tap suggestions (our places first, then the
- * AI-prepared ones, labelled), search them, or write your own (not for people); picks are ordered
- * 1, 2, 3 in the order tapped, ↑ moves one up. At least 3 categories, then an optional name and the
- * invisible bot check, and the list is saved: its page shows the card.
+ * "আমার জেলার সেরা ৩": one category at a time. Two are always there (জায়গা and বুলি); the others
+ * are added from "আরও যোগ করুন". A new category starts filled with its top 3 suggestions, so a
+ * visitor can make the card in one tap and only swaps what they disagree with. Tap suggestions (our
+ * places first, then the AI-prepared ones, labelled), search them, or write your own (not for
+ * people); picks are ordered 1, 2, 3 in the order tapped, ↑ moves one up. Then an optional name and
+ * the invisible bot check, and the list is saved: its page shows the card.
  */
 
 const SHOWN = 12;
@@ -43,7 +46,17 @@ export function ListBuilder({
   turnstileKey: string | null;
 }) {
   const router = useRouter();
-  const [items, setItems] = useState<JelaItems>(initial?.items ?? {});
+  /** A category's top suggestions, as picks: what a slot starts with. */
+  const topPicks = (key: JelaCategory) => suggestions.filter((s) => s.category === key).slice(0, PICKS_PER_CATEGORY).map(toPick);
+  const [items, setItems] = useState<JelaItems>(() => {
+    const start: JelaItems = { ...(initial?.items ?? {}) };
+    for (const k of REQUIRED_CATEGORIES) if (!start[k]?.length) start[k] = topPicks(k);
+    return start;
+  });
+  // The optional categories in this list: those it already has, and those added since.
+  const [extra, setExtra] = useState<JelaCategory[]>(() => filledCategories(initial?.items ?? {}).filter((k) => !isRequired(k)));
+  const active = JELA_CATEGORIES.filter((k) => k.required || extra.includes(k.key));
+  const optional = JELA_CATEGORIES.filter((k) => !k.required && !extra.includes(k.key));
   const [cat, setCat] = useState(0);
   const [step, setStep] = useState<"pick" | "name">("pick");
   const [q, setQ] = useState("");
@@ -55,10 +68,11 @@ export function ListBuilder({
   const [error, setError] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
-  const c = JELA_CATEGORIES[cat];
+  const c = active[Math.min(cat, active.length - 1)];
   const picks = items[c.key] ?? [];
   const filled = filledCategories(items);
-  const ready = filled.length >= MIN_CATEGORIES;
+  const missing = REQUIRED_CATEGORIES.filter((k) => !items[k]?.length);
+  const ready = missing.length === 0;
   const of = possessive(district.name);
 
   const pool = suggestions.filter((s) => s.category === c.key);
@@ -97,6 +111,24 @@ export function ListBuilder({
     const next = [...picks];
     [next[i - 1], next[i]] = [next[i], next[i - 1]];
     setPicks(c.key, next);
+  }
+
+  function addCategory(key: JelaCategory) {
+    track("jela_add_category", { district: district.slug, category: key });
+    const next = [...extra, key];
+    setExtra(next);
+    setItems((prev) => ({ ...prev, [key]: prev[key]?.length ? prev[key] : topPicks(key) }));
+    go(JELA_CATEGORIES.filter((k) => k.required || next.includes(k.key)).findIndex((k) => k.key === key));
+  }
+
+  function dropCategory(key: JelaCategory) {
+    setExtra((prev) => prev.filter((k) => k !== key));
+    setItems((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    go(0);
   }
 
   function go(i: number) {
@@ -150,22 +182,20 @@ export function ListBuilder({
     <div ref={top} className="scroll-mt-4">
       <p className="text-meta font-semibold text-accent">ধাপ ১ / ২ · {district.name}</p>
       <h1 className="mt-1 text-display font-bold tracking-tight">আপনার {of} সেরা ৩</h1>
-      <p className="mt-0.5 text-meta text-muted">
-        অন্তত {bn(MIN_CATEGORIES)}টি বিষয়ে বাছুন · {bn(filled.length)}টি হয়েছে
-      </p>
+      <p className="mt-0.5 text-meta text-ink-2">প্রস্তাব থেকে সেরা ৩টি আগেই বসানো আছে। যেটা মানেন না, ✕ দিয়ে সরিয়ে নিজেরটা বাছুন। জায়গা আর বুলি দিয়েই কার্ড হয়ে যায়।</p>
 
       <nav aria-label="বিষয়" className="-mx-4 mt-4 overflow-x-auto px-4 pb-1">
         <ul className="flex gap-2">
-          {JELA_CATEGORIES.map((k, i) => {
+          {active.map((k, i) => {
             const n = items[k.key]?.length ?? 0;
             return (
               <li key={k.key} className="shrink-0">
                 <button
                   type="button"
                   onClick={() => go(i)}
-                  aria-current={i === cat ? "step" : undefined}
+                  aria-current={k.key === c.key ? "step" : undefined}
                   className={`flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-meta transition-colors ${
-                    i === cat ? "border-accent bg-accent-soft font-semibold text-accent" : "border-line-strong bg-card text-ink-2 hover:border-accent"
+                    k.key === c.key ? "border-accent bg-accent-soft font-semibold text-accent" : "border-line-strong bg-card text-ink-2 hover:border-accent"
                   }`}
                 >
                   <span aria-hidden>{k.icon}</span>
@@ -183,10 +213,17 @@ export function ListBuilder({
       </nav>
 
       <section aria-labelledby="cat-title" className="mt-4">
-        <h2 id="cat-title" className="text-lead font-semibold">
-          <span aria-hidden>{c.icon} </span>
-          {c.label}
-        </h2>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 id="cat-title" className="text-lead font-semibold">
+            <span aria-hidden>{c.icon} </span>
+            {c.label}
+          </h2>
+          {!c.required && (
+            <button type="button" onClick={() => dropCategory(c.key)} className="h-9 shrink-0 text-meta text-muted underline hover:text-danger">
+              বিষয়টি বাদ দিন
+            </button>
+          )}
+        </div>
 
         {/* The picks so far, 1 · 2 · 3. */}
         <ol className="mt-2 grid gap-2" aria-label="আপনার বাছাই">
@@ -322,6 +359,22 @@ export function ListBuilder({
             {error}
           </p>
         )}
+        {optional.length > 0 && (
+          <div className="mt-6 rounded-2xl border border-dashed border-line-strong p-3">
+            <p className="text-meta font-semibold">আরও যোগ করুন (ঐচ্ছিক)</p>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {optional.map((k) => (
+                <li key={k.key}>
+                  <button type="button" onClick={() => addCategory(k.key)} className="flex h-10 items-center gap-1.5 rounded-full border border-line-strong bg-card px-3.5 text-meta hover:border-accent">
+                    <span aria-hidden>+ {k.icon}</span>
+                    {k.short}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <p className="mt-4 text-micro text-muted">
           ✦ AI-প্রস্তাব: AI দিয়ে আগে থেকে তৈরি, পাশে কেন বিখ্যাত তা লেখা। বাছাই আপনার। আপনার নিজের লেখা অটো-চেক হয়; খারাপ বা রাজনৈতিক কথা পাবলিক হয় না।
         </p>
@@ -329,8 +382,8 @@ export function ListBuilder({
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
         <div className="mx-auto flex max-w-xl gap-2">
-          {cat < JELA_CATEGORIES.length - 1 && (
-            <button type="button" onClick={() => go(cat + 1)} className="h-12 flex-1 rounded-full bg-accent-soft font-semibold text-accent hover:bg-accent-soft-hover">
+          {active.findIndex((k) => k.key === c.key) < active.length - 1 && (
+            <button type="button" onClick={() => go(active.findIndex((k) => k.key === c.key) + 1)} className="h-12 flex-1 rounded-full bg-accent-soft font-semibold text-accent hover:bg-accent-soft-hover">
               পরের বিষয় →
             </button>
           )}
@@ -344,7 +397,7 @@ export function ListBuilder({
             }}
             className="h-12 flex-1 rounded-full bg-accent font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:bg-line-strong disabled:text-muted"
           >
-            {ready ? "কার্ড বানাই" : `আরও ${bn(MIN_CATEGORIES - filled.length)}টি বিষয় বাকি`}
+            {ready ? "কার্ড বানাই" : `${missing.map((k) => JELA_CATEGORIES.find((x) => x.key === k)!.short).join(" আর ")} বাছুন`}
           </button>
         </div>
       </div>

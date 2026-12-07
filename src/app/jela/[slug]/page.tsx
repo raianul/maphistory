@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: PageProps<"/jela/[slug]">): P
   const d = getDistrict((await params).slug);
   if (!d) return {};
   const title = `${possessive(d.name_bn)} সেরা কী? আমার জেলার সেরা ৩ | ${SITE.name}`;
-  const description = `${possessive(d.name_bn)} সেরা জায়গা, খাবার, উৎসব, হস্তশিল্প আর আঞ্চলিক বুলি: পাঠকদের তালিকা দেখুন, নিজের তালিকা বানিয়ে শেয়ার করুন।`;
+  const description = `${possessive(d.name_bn)} সেরা জায়গা, আঞ্চলিক বুলি, খাবার আর উৎসব: পাঠকদের তালিকা দেখুন, নিজের তালিকা বানিয়ে শেয়ার করুন।`;
   const url = jelaPath(d.slug);
   const image = { url: `/og/jela/district/${d.slug}`, width: 1200, height: 630, alt: title };
   return {
@@ -57,7 +57,7 @@ export default async function JelaDistrictPage({ params, searchParams }: PagePro
       </Link>
       <p className="mt-4 text-meta font-semibold text-accent">আমার জেলার সেরা ৩</p>
       <h1 className="mt-1 text-display font-bold tracking-tight text-balance">{of} সেরা কী?</h1>
-      <p className="mt-1 text-ink-2">জায়গা, খাবার, উৎসব, হস্তশিল্প, ইতিহাসের মানুষ, আঞ্চলিক বুলি: প্রতিটিতে আপনার সেরা ৩টি বাছুন, কার্ড বানিয়ে শেয়ার করুন। এক মিনিট লাগে, লগইন লাগে না।</p>
+      <p className="mt-1 text-ink-2">ঘুরে দেখার সেরা ৩ জায়গা আর সেরা ৩ আঞ্চলিক বুলি বাছুন, চাইলে খাবার, উৎসবও। কার্ড বানিয়ে শেয়ার করুন। আধা মিনিট লাগে, লগইন লাগে না।</p>
 
       {mine ? (
         <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-accent/30 bg-accent-soft p-4">

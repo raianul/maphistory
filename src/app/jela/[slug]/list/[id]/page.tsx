@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { LikeButton } from "@/components/jela/LikeButton";
-import { ListActions } from "@/components/jela/ListActions";
+import { ListCard } from "@/components/jela/ListCard";
 import { TurnstileProvider } from "@/components/jela/Turnstile";
 import { firstPicks, ListBody, listTitle, TeamBadge } from "@/components/jela/ListBits";
 import { FacebookIcon, YoutubeIcon } from "@/components/SocialLinks";
@@ -11,7 +11,7 @@ import { featureOn } from "@/lib/features";
 import { getList } from "@/lib/jela/db";
 import { likesOf, monthBest } from "@/lib/jela/rank";
 import { pageVisitor } from "@/lib/jela/request";
-import { builderPath, cardPath, isListId, jelaPath, listPath, possessive } from "@/lib/jela/shared";
+import { builderPath, cardPath, filledCategories, isListId, jelaPath, listPath, possessive } from "@/lib/jela/shared";
 import { FACEBOOK_URL, YOUTUBE_URL } from "@/lib/links";
 import { SITE } from "@/lib/places";
 
@@ -81,33 +81,30 @@ export default async function JelaListPage({ params, searchParams }: PageProps<"
         </p>
       )}
 
-      {/* eslint-disable-next-line @next/next/no-img-element -- a generated card, shown as is */}
-      <img
-        src={cardPath(list.id, list.updated_at, "post")}
-        alt={`${listTitle(list, d.name_bn)}: ${firstPicks(list.items)}`}
-        width={1080}
-        height={1350}
-        className="mt-4 aspect-[4/5] w-full rounded-2xl bg-[#15112A] shadow-sm"
-      />
-
-      <TurnstileProvider siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null} action="jela_like">
-        {like && (
-          <div className="mt-3 flex items-center justify-center gap-2">
-            <LikeButton id={list.id} likes={like.likes} mine={like.mine} own={mine} />
-            <span className="text-micro text-muted">{mine ? "আপনার তালিকা · অন্যরা ❤ দিতে পারেন" : "এক ফোন থেকে একবার ❤"}</span>
-          </div>
-        )}
-      </TurnstileProvider>
-
-      <ListActions
+      <ListCard
         id={list.id}
-        district={{ slug: d.slug, name: d.name_bn }}
-        url={listPath(d.slug, list.id)}
-        card={cardPath(list.id, list.updated_at, "post")}
-        title={listTitle(list, d.name_bn)}
-        mine={mine}
-        isPublic={list.status === "public"}
-      />
+        updatedAt={list.updated_at}
+        categories={filledCategories(list.items)}
+        counts={Object.fromEntries(filledCategories(list.items).map((k) => [k, list.items[k]!.length]))}
+        alt={`${listTitle(list, d.name_bn)}: ${firstPicks(list.items)}`}
+        actions={{
+          id: list.id,
+          district: { slug: d.slug, name: d.name_bn },
+          url: listPath(d.slug, list.id),
+          title: listTitle(list, d.name_bn),
+          mine,
+          isPublic: list.status === "public",
+        }}
+      >
+        <TurnstileProvider siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null} action="jela_like">
+          {like && (
+            <div className="mt-3 flex items-center justify-center gap-2">
+              <LikeButton id={list.id} likes={like.likes} mine={like.mine} own={mine} />
+              <span className="text-micro text-muted">{mine ? "আপনার তালিকা · অন্যরা ❤ দিতে পারেন" : "এক ফোন থেকে একবার ❤"}</span>
+            </div>
+          )}
+        </TurnstileProvider>
+      </ListCard>
 
       {fresh && (
         <section className="mt-6 rounded-2xl border border-line bg-card p-4 text-center">

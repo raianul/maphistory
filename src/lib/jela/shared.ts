@@ -4,13 +4,14 @@
  */
 
 export const JELA_CATEGORIES = [
-  { key: "place", label: "ঘুরে দেখার জায়গা", short: "জায়গা", icon: "📍", free: true },
-  { key: "food", label: "খাবার ও মিষ্টি", short: "খাবার", icon: "🍮", free: true },
-  { key: "festival", label: "উৎসব ও মেলা", short: "উৎসব", icon: "🎉", free: true },
-  { key: "craft", label: "হস্তশিল্প ও পণ্য", short: "হস্তশিল্প", icon: "🧺", free: true },
+  // The two every list has; the rest are optional ("আরও যোগ করুন").
+  { key: "place", label: "ঘুরে দেখার জায়গা", short: "জায়গা", noun: "জায়গা", icon: "📍", free: true, required: true },
+  { key: "dialect", label: "আঞ্চলিক শব্দ বা বুলি", short: "বুলি", noun: "বুলি", icon: "💬", free: true, required: true },
+  { key: "food", label: "খাবার ও মিষ্টি", short: "খাবার", noun: "খাবার", icon: "🍮", free: true, required: false },
+  { key: "festival", label: "উৎসব ও মেলা", short: "উৎসব", noun: "উৎসব", icon: "🎉", free: true, required: false },
+  { key: "craft", label: "হস্তশিল্প ও পণ্য", short: "হস্তশিল্প", noun: "হস্তশিল্প", icon: "🧺", free: true, required: false },
   // Historical figures only, from the prepared list: no free text (no living people, no politics).
-  { key: "people", label: "ইতিহাসের মানুষ", short: "মানুষ", icon: "📜", free: false },
-  { key: "dialect", label: "আঞ্চলিক শব্দ বা বুলি", short: "বুলি", icon: "💬", free: true },
+  { key: "people", label: "ইতিহাসের মানুষ", short: "মানুষ", noun: "ইতিহাসের মানুষ", icon: "📜", free: false, required: false },
 ] as const;
 
 export type JelaCategory = (typeof JELA_CATEGORIES)[number]["key"];
@@ -18,8 +19,13 @@ export const CATEGORY_KEYS = JELA_CATEGORIES.map((c) => c.key) as JelaCategory[]
 export const categoryOf = (key: string) => JELA_CATEGORIES.find((c) => c.key === key);
 export const isCategory = (k: unknown): k is JelaCategory => typeof k === "string" && CATEGORY_KEYS.includes(k as JelaCategory);
 
+/** The categories every list must have. */
+export const REQUIRED_CATEGORIES = JELA_CATEGORIES.filter((c) => c.required).map((c) => c.key) as JelaCategory[];
+export const isRequired = (k: JelaCategory) => REQUIRED_CATEGORIES.includes(k);
+/** "সেরা ৩টি বুলি", "সেরা ২ জন ইতিহাসের মানুষ": a single category card's title. */
+export const topTitle = (k: JelaCategory, n: number) => `সেরা ${bn(n)}${k === "people" ? " জন " : "টি "}${categoryOf(k)!.noun}`;
+
 export const PICKS_PER_CATEGORY = 3;
-export const MIN_CATEGORIES = 3;
 export const FREE_TEXT_MAX = 40;
 export const NICKNAME_MAX = 20;
 /** Lists a district needs before its "জেলার সেরা" ranking shows (the admin can lower it for launch weeks). */
@@ -59,7 +65,7 @@ export const filledCategories = (items: JelaItems) => CATEGORY_KEYS.filter((k) =
 
 /**
  * A list sent by the builder, checked for shape only (which suggestions and places exist is checked
- * on the server): known categories, 1–3 picks each, at least 3 categories, text within limits, no
+ * on the server): known categories, 1–3 picks each, the required categories (জায়গা and বুলি) filled, text within limits, no
  * pick twice in a category, no free text for people.
  */
 export function parseItems(raw: unknown): { ok: true; items: JelaItems } | { ok: false; error: string } {
@@ -90,7 +96,8 @@ export function parseItems(raw: unknown): { ok: true; items: JelaItems } | { ok:
     if (seen.size !== picks.length) return { ok: false, error: "একই জিনিস দুবার বাছা হয়েছে।" };
     items[key] = picks;
   }
-  if (filledCategories(items).length < MIN_CATEGORIES) return { ok: false, error: `অন্তত ${bn(MIN_CATEGORIES)}টি বিষয়ে বাছুন।` };
+  const missing = REQUIRED_CATEGORIES.filter((k) => !items[k]?.length);
+  if (missing.length) return { ok: false, error: `${missing.map((k) => categoryOf(k)!.short).join(" আর ")} অন্তত একটি করে বাছুন।` };
   return { ok: true, items };
 }
 
@@ -120,8 +127,8 @@ export const ofPlace = possessive;
 export const jelaPath = (district: string) => `/jela/${district}`;
 export const builderPath = (district: string) => `/jela/${district}/banan`;
 export const listPath = (district: string, id: string) => `/jela/${district}/list/${id}`;
-export const cardPath = (id: string, updatedAt: string, format?: "post") =>
-  `/og/jela/${id}?v=${Date.parse(updatedAt).toString(36)}${format ? `&format=${format}` : ""}`;
+export const cardPath = (id: string, updatedAt: string, format?: "post", only?: JelaCategory) =>
+  `/og/jela/${id}?v=${Date.parse(updatedAt).toString(36)}${format ? `&format=${format}` : ""}${only ? `&only=${only}` : ""}`;
 
 /** A list's id: 8 lowercase letters and digits. */
 export const isListId = (s: string) => /^[a-z0-9]{8}$/.test(s);

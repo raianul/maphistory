@@ -2,25 +2,28 @@ import { describe, expect, it } from "vitest";
 import { parseCandidates, candidatesPrompt } from "../src/lib/jela/candidates";
 import { ipDayHash, newListId, ownTexts } from "../src/lib/jela/db";
 import { moderate, ruleCheck } from "../src/lib/jela/moderation";
-import { cardPath, isListId, parseItems, parseNickname, possessive } from "../src/lib/jela/shared";
+import { cardPath, isListId, parseItems, parseNickname, possessive, topTitle } from "../src/lib/jela/shared";
 import { verifyTurnstile } from "../src/lib/jela/turnstile";
 import { outlineSvg } from "../src/lib/og/jela-card";
 
 const three = {
   place: [{ name: "শালবন বিহার", place: "shalban-vihara" }, { name: "ধর্মসাগর", cid: 4 }],
+  dialect: [{ name: "হাছা", cid: 12 }],
   food: [{ name: "রসমালাই", cid: 9 }],
   craft: [{ name: "খাদি কাপড়", own: true }],
 };
 
 describe("a list's shape", () => {
-  it("accepts 3 categories of 1–3 picks", () => {
+  it("accepts categories of 1–3 picks", () => {
     const r = parseItems(three);
     expect(r.ok).toBe(true);
-    if (r.ok) expect(Object.keys(r.items)).toEqual(["place", "food", "craft"]);
+    if (r.ok) expect(Object.keys(r.items)).toEqual(["place", "dialect", "food", "craft"]);
   });
 
-  it("needs at least 3 categories (empty ones don't count)", () => {
-    expect(parseItems({ place: three.place, food: three.food, craft: [] })).toMatchObject({ ok: false });
+  it("needs জায়গা and বুলি; the others are optional", () => {
+    expect(parseItems({ place: three.place, dialect: three.dialect })).toMatchObject({ ok: true });
+    expect(parseItems({ place: three.place, food: three.food, craft: three.craft })).toMatchObject({ ok: false, error: expect.stringContaining("বুলি") });
+    expect(parseItems({ place: [], dialect: three.dialect, food: three.food })).toMatchObject({ ok: false, error: expect.stringContaining("জায়গা") });
   });
 
   it("refuses more than 3 picks, the same pick twice, and own words for people", () => {
@@ -158,9 +161,9 @@ describe("AI suggestions", () => {
     const rows = parseCandidates("cumilla", answer, ["শালবন বিহার"]);
     expect(rows.map((r) => [r.category, r.name_bn, r.rank])).toEqual([
       ["place", "ধর্মসাগর", 1],
+      ["dialect", "কিতা", 1],
       ["food", "রসমালাই", 1],
       ["people", "নবাব ফয়জুন্নেসা", 1],
-      ["dialect", "কিতা", 1],
     ]);
     expect(rows[0].source_url).toBe("https://example.org/x");
     expect(rows[1].source_url).toBeNull();
@@ -193,5 +196,16 @@ describe("Turnstile", () => {
     } finally {
       delete process.env.TURNSTILE_SECRET_KEY;
     }
+  });
+});
+
+describe("single-category card", () => {
+  it("is titled by its category and count", () => {
+    expect(topTitle("dialect", 3)).toBe("সেরা ৩টি বুলি");
+    expect(topTitle("people", 2)).toBe("সেরা ২ জন ইতিহাসের মানুষ");
+  });
+
+  it("is addressed with &only=", () => {
+    expect(cardPath("abcd1234", "2026-12-07T10:00:00Z", "post", "dialect")).toMatch(/&format=post&only=dialect$/);
   });
 });
