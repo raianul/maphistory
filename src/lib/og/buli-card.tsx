@@ -73,7 +73,7 @@ export async function buliCard({ district, nickname, words, votes, format }: Bul
     first.meaning ? banglaSvg(`মানে: ${first.meaning}`, { size: fs.heroMeaning, color: C.amber, maxWidth: heroW - 60 * k, maxLines: 1, fontFile: "HindSiliguri-Bold" }) : Promise.resolve(null),
     first.example ? banglaSvg(`“${first.example}”`, { size: fs.heroExample, color: C.white, maxWidth: heroW - 60 * k, maxLines: 1, weight: "Regular" }) : Promise.resolve(null),
     votes ? banglaSvg(`${bn(votes.n)} জন ${d.name_bn}বাসীর পছন্দ`, { size: fs.meter, color: C.soft, maxWidth: 360 * k, maxLines: 1, weight: "Regular" }) : Promise.resolve(null),
-    banglaSvg(`আপনার জেলার বুলি কী? ${domain}/jela/${district}`, { size: fs.cta, color: C.night, maxWidth: inner, maxLines: 1, fontFile: "HindSiliguri-Bold" }),
+    banglaSvg(`আপনার জেলার বুলি কী? ${domain}`, { size: fs.cta, color: C.night, maxWidth: inner, maxLines: 1, fontFile: "HindSiliguri-Bold" }),
     banglaSvg(SITE.tagline, { size: fs.foot, color: C.brown, maxWidth: inner / 2, maxLines: 1, weight: "Regular" }),
     banglaSvg("পাঠকের পছন্দ · AI-প্রস্তাব থেকে বাছাই", { size: fs.foot, color: C.brown, maxWidth: inner / 2, maxLines: 1, weight: "Regular" }),
   ]);
