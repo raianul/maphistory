@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ListRow, listTitle } from "@/components/jela/ListBits";
+import { RankingTabs } from "@/components/jela/RankingTabs";
+import { TurnstileProvider } from "@/components/jela/Turnstile";
 import { areaPath, getDistrict } from "@/lib/bd-areas";
 import { featureOn } from "@/lib/features";
 import { districtLists, rankThreshold, visitorList } from "@/lib/jela/db";
+import { districtRanking, likesOf, monthBest, weekTop } from "@/lib/jela/rank";
 import { pageVisitor } from "@/lib/jela/request";
 import { bn, builderPath, jelaPath, listPath, possessive } from "@/lib/jela/shared";
 import { SITE } from "@/lib/places";
@@ -29,16 +32,23 @@ export async function generateMetadata({ params }: PageProps<"/jela/[slug]">): P
 }
 
 /** A district's "আমার জেলা" page: make your list, or see your own and other people's. */
-export default async function JelaDistrictPage({ params }: PageProps<"/jela/[slug]">) {
+export default async function JelaDistrictPage({ params, searchParams }: PageProps<"/jela/[slug]">) {
   if (!(await featureOn("jela"))) redirect("/");
   const d = getDistrict((await params).slug);
   if (!d) notFound();
   const visitor = await pageVisitor();
-  const [mine, { lists, count }, threshold] = await Promise.all([
+  const tab = (await searchParams).tab === "new" ? "new" : "week";
+  const threshold = await rankThreshold();
+  const [mine, recent, week, ranking, best] = await Promise.all([
     visitor ? visitorList(d.slug, visitor) : Promise.resolve(null),
     districtLists(d.slug),
-    rankThreshold(),
+    weekTop(d.slug),
+    districtRanking(d.slug, threshold),
+    monthBest(d.slug),
   ]);
+  const feed = tab === "week" && week.length ? week : recent.lists;
+  const likes = await likesOf([...new Set([...feed.map((l) => l.id), ...(best ? [best.list.id] : [])])], visitor);
+  const count = ranking.lists;
   const of = possessive(d.name_bn);
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-8 md:py-12">
@@ -71,29 +81,61 @@ export default async function JelaDistrictPage({ params }: PageProps<"/jela/[slu
         <h2 id="best" className="font-semibold">
           জেলার সেরা <span className="text-meta font-normal text-muted">· পাঠকদের ভোটে</span>
         </h2>
-        {count < threshold ? (
+        {ranking.ready ? (
+          <>
+            <p className="mt-0.5 text-micro text-muted">পাঠকদের ভোটে · {bn(count)} জনের তালিকা থেকে। AI বা Place &amp; Past-এর মত নয়।</p>
+            <RankingTabs categories={ranking.categories} />
+          </>
+        ) : (
           <p className="mt-1 text-meta text-ink-2">
             {bn(threshold)}টি তালিকা হলে এখানে পাঠকদের বাছাইয়ে {of} সেরাগুলো দেখা যাবে। এখন {bn(count)}টি।{" "}
             <span className="font-semibold text-accent">প্রথম {bn(threshold)} জনের একজন হোন।</span>
           </p>
-        ) : (
-          <p className="mt-1 text-meta text-ink-2">{bn(count)}টি তালিকা হয়েছে। পাঠকদের ভোটে জেলার সেরা শিগগিরই এখানে দেখা যাবে।</p>
         )}
       </section>
 
-      {lists.length > 0 && (
-        <section aria-labelledby="recent" className="mt-8">
-          <h2 id="recent" className="mb-2 font-semibold">
-            {of} নতুন তালিকা
-          </h2>
-          <ul className="grid gap-2">
-            {lists.map((l) => (
-              <ListRow key={l.id} list={l} districtBn={d.name_bn} />
-            ))}
-          </ul>
-          <p className="mt-2 text-micro text-muted">পাঠকের পছন্দ, AI বা Place &amp; Past-এর মত নয়।</p>
-        </section>
-      )}
+      <TurnstileProvider siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null} action="jela_like">
+        {best && (
+          <section aria-labelledby="month" className="mt-8">
+            <h2 id="month" className="mb-2 font-semibold">
+              এই মাসের সেরা তালিকা
+            </h2>
+            <ul>
+              <ListRow list={best.list} districtBn={d.name_bn} like={likes.get(best.list.id)} mineList={mine?.id === best.list.id} badge="এই মাসের সেরা" />
+            </ul>
+          </section>
+        )}
+
+        {recent.lists.length > 0 && (
+          <section aria-labelledby="recent" className="mt-8">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 id="recent" className="font-semibold">
+                {of} তালিকা
+              </h2>
+              <nav aria-label="তালিকার ক্রম" className="flex gap-1 text-meta">
+                {(["week", "new"] as const).map((t) => (
+                  <Link
+                    key={t}
+                    href={t === "week" ? jelaPath(d.slug) : `${jelaPath(d.slug)}?tab=new`}
+                    aria-current={tab === t ? "page" : undefined}
+                    scroll={false}
+                    className={`flex h-9 items-center rounded-full px-3 ${tab === t ? "bg-accent-soft font-semibold text-accent" : "text-ink-2 hover:bg-hover"}`}
+                  >
+                    {t === "week" ? "সেরা এই সপ্তাহে" : "নতুন"}
+                  </Link>
+                ))}
+              </nav>
+            </div>
+            {tab === "week" && !week.length && <p className="mb-2 text-micro text-muted">এই সপ্তাহে এখনো কোনো ❤ নেই, তাই নতুনগুলো দেখানো হচ্ছে।</p>}
+            <ul className="grid gap-2">
+              {feed.map((l) => (
+                <ListRow key={l.id} list={l} districtBn={d.name_bn} like={likes.get(l.id)} mineList={mine?.id === l.id} />
+              ))}
+            </ul>
+            <p className="mt-2 text-micro text-muted">পাঠকের পছন্দ, AI বা Place &amp; Past-এর মত নয়। এক ফোন থেকে প্রতি তালিকায় একবার ❤।</p>
+          </section>
+        )}
+      </TurnstileProvider>
 
       <p className="mt-8 text-center">
         <Link href={areaPath("district", d.slug)} className="font-semibold text-accent hover:underline">

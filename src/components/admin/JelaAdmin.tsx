@@ -18,6 +18,7 @@ const REASONS: Record<string, string> = {
   emoji: "more than one emoji",
   unchecked: "AI check unavailable",
   reports: "3 reports",
+  "like-burst": "a burst of likes from new visitors (likes held)",
 };
 
 /** /admin/jela: the "জেলার সেরা" threshold, and every list with hide / show and the team label. */
@@ -55,7 +56,7 @@ function Lists() {
     else setError(d.error ?? `HTTP ${r.status}`);
   }
 
-  async function change(id: string, patch: { status?: JelaStatus; team?: boolean }) {
+  async function change(id: string, patch: { status?: JelaStatus; team?: boolean; likes_held?: boolean }) {
     setBusy(id);
     setError(null);
     const r = await adminFetch("/api/admin/jela", { method: "PATCH", body: JSON.stringify({ id, ...patch }) });
@@ -119,6 +120,7 @@ function Lists() {
                 <span className={`rounded-full px-2 py-0.5 text-micro font-semibold ${l.status === "public" ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}>{l.status}</span>
                 {l.team && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-micro font-semibold text-accent">team</span>}
                 {l.reports > 0 && <span className="text-micro text-danger">{l.reports} report(s)</span>}
+                {l.likes_held && <span className="rounded-full bg-warning-soft px-2 py-0.5 text-micro font-semibold text-warning">likes held</span>}
                 <span className="ms-auto text-micro text-muted">{ago(l.created_at)}</span>
               </div>
               {l.moderation?.reason && (
@@ -140,6 +142,11 @@ function Lists() {
                 ) : (
                   <button type="button" disabled={busy === l.id} onClick={() => change(l.id, { status: "hidden" })} className="h-9 rounded-full border border-line-strong px-3 text-meta font-semibold hover:border-danger">
                     Hide
+                  </button>
+                )}
+                {l.likes_held && (
+                  <button type="button" disabled={busy === l.id} onClick={() => change(l.id, { likes_held: false })} className="h-9 rounded-full border border-line-strong px-3 text-meta font-semibold hover:border-accent">
+                    Release likes
                   </button>
                 )}
                 <button type="button" disabled={busy === l.id} onClick={() => change(l.id, { team: !l.team })} className="h-9 rounded-full border border-line-strong px-3 text-meta font-semibold hover:border-accent">
