@@ -97,11 +97,6 @@ function HomeHeader() {
 }
 
 function Hero({ data }: { data: HomeData }) {
-  const stats = [
-    { n: data.counts.places, label: "ঐতিহাসিক জায়গা" },
-    { n: data.counts.districts, label: "জেলা" },
-    { n: data.counts.videos, label: "ভিডিও" },
-  ];
   return (
     <section className="relative overflow-hidden bg-[#15112A] text-white">
       <div aria-hidden className="pointer-events-none absolute -end-16 -top-10 size-64 rounded-full bg-[radial-gradient(circle,rgba(255,198,92,0.32)_0%,rgba(255,198,92,0)_70%)]" />
@@ -148,14 +143,6 @@ function Hero({ data }: { data: HomeData }) {
               খুঁজুন
             </button>
           </form>
-          <dl className="mt-1 grid max-w-md grid-cols-3 gap-2">
-            {stats.map((s) => (
-              <div key={s.label} className="flex flex-col-reverse">
-                <dt className="text-meta text-[#D9D4EA]">{s.label}</dt>
-                <dd className="text-[1.375rem] font-bold text-[#FFC65C] md:text-3xl">{bn(s.n)}</dd>
-              </div>
-            ))}
-          </dl>
         </div>
         {/* Desktop only: the drawn map (phones go straight to the real one). */}
         {data.pins.length > 0 && (
