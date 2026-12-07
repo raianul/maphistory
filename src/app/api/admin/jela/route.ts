@@ -1,0 +1,67 @@
+import { requireAdmin } from "@/lib/admin-auth";
+import { getDistrict } from "@/lib/bd-areas";
+import { adminLists, rankThreshold, setRankThreshold, updateListAdmin } from "@/lib/jela/db";
+import { isListId, type JelaStatus } from "@/lib/jela/shared";
+
+/*
+ * Admin → আমার জেলা.
+ *   GET  ?district=&status=           → { lists, ready, threshold }
+ *   PUT  { threshold: 5 }             → the "জেলার সেরা" threshold (lists a district needs)
+ *   PATCH { id, status?, team? }      → hide / show a list, or mark it "Place & Past টিমের তালিকা"
+ */
+const noStore = { "Cache-Control": "no-store" };
+const STATUSES: JelaStatus[] = ["public", "private", "hidden"];
+
+async function state(url: string) {
+  const u = new URL(url);
+  const district = u.searchParams.get("district") ?? undefined;
+  const status = u.searchParams.get("status") as JelaStatus | null;
+  const [lists, threshold] = await Promise.all([
+    adminLists({ ...(district && getDistrict(district) ? { district } : {}), ...(status && STATUSES.includes(status) ? { status } : {}) }),
+    rankThreshold(),
+  ]);
+  return { ...lists, threshold };
+}
+
+export async function GET(req: Request) {
+  const admin = await requireAdmin(req);
+  if (admin instanceof Response) return admin;
+  try {
+    return Response.json(await state(req.url), { headers: noStore });
+  } catch (e) {
+    console.error(e);
+    return Response.json({ error: (e as Error).message }, { status: 500 });
+  }
+}
+
+export async function PUT(req: Request) {
+  const admin = await requireAdmin(req);
+  if (admin instanceof Response) return admin;
+  const body = (await req.json().catch(() => null)) as { threshold?: unknown } | null;
+  const n = body?.threshold;
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 100) return Response.json({ error: "Expected { threshold: 1–100 }" }, { status: 400 });
+  try {
+    await setRankThreshold(n, admin.email ?? admin.userId);
+    return Response.json(await state(req.url), { headers: noStore });
+  } catch (e) {
+    console.error(e);
+    return Response.json({ error: (e as Error).message }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: Request) {
+  const admin = await requireAdmin(req);
+  if (admin instanceof Response) return admin;
+  const body = (await req.json().catch(() => null)) as { id?: unknown; status?: unknown; team?: unknown } | null;
+  const id = typeof body?.id === "string" ? body.id : "";
+  const status = STATUSES.includes(body?.status as JelaStatus) ? (body!.status as JelaStatus) : undefined;
+  const team = typeof body?.team === "boolean" ? body.team : undefined;
+  if (!isListId(id) || (status === undefined && team === undefined)) return Response.json({ error: "Expected { id, status? , team? }" }, { status: 400 });
+  try {
+    await updateListAdmin(id, { status, team });
+    return Response.json({ ok: true }, { headers: noStore });
+  } catch (e) {
+    console.error(e);
+    return Response.json({ error: (e as Error).message }, { status: 500 });
+  }
+}

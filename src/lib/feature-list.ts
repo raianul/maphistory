@@ -13,6 +13,11 @@ export const FEATURES = {
     description:
       "“ঘুরে দেখুন” in a district's panel: its places as a visit plan (must see, nice to see, extra time) with the route on the map. Gemini (with Google Search) judges each district's places once, and again when they change. Off: the button is hidden and no new judgements run.",
   },
+  jela: {
+    label: "আমার জেলা (district top-3 lists)",
+    description:
+      "/jela: visitors make their own top-3 list for their district from our places and the AI-prepared suggestions, and share it as a card. Own words and nicknames are checked by Gemini on save (no web search). Off: the pages and the saving are closed.",
+  },
 } as const satisfies Record<string, { label: string; description: string }>;
 
 export type FeatureKey = keyof typeof FEATURES;

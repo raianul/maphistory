@@ -14,6 +14,7 @@
     "fill-areas": "tsx --env-file-if-exists=.env.local scripts/fill-areas.ts",
     "fill-trips": "tsx --env-file-if-exists=.env.local scripts/fill-trips.ts",
     "fill-seo": "tsx --env-file-if-exists=.env.local scripts/fill-seo.ts",
+    "fill-jela": "tsx --env-file-if-exists=.env.local scripts/fill-jela.ts",
     "test": "vitest run"
   },
   "dependencies": {
