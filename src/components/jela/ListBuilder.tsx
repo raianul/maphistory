@@ -1,18 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { track } from "@/lib/analytics";
 import { TurnstileProvider, useTurnstile } from "./Turnstile";
 import {
   bn,
+  builderPath,
+  categoryOf,
   FREE_TEXT_MAX,
-  filledCategories,
-  JELA_CATEGORIES,
-  MIN_CATEGORIES,
+  meaningOf,
   NICKNAME_MAX,
   PICKS_PER_CATEGORY,
   possessive,
+  topTitle,
+  wordParts,
   type JelaCandidate,
   type JelaCategory,
   type JelaItems,
@@ -20,66 +22,70 @@ import {
 } from "@/lib/jela/shared";
 
 /*
- * "আমার জেলার সেরা ৩": one category at a time. Tap suggestions (our places first, then the
+ * "আমার জেলার সেরা ৩": one category, one card. Tap 3 suggestions (our places first, then the
  * AI-prepared ones, labelled), search them, or write your own (not for people); picks are ordered
- * 1, 2, 3 in the order tapped, ↑ moves one up. At least 3 categories, then an optional name and the
- * invisible bot check, and the list is saved: its page shows the card.
+ * 1, 2, 3 in the order tapped, ↑ moves one up. Nothing is picked for the visitor: their 3 are
+ * what makes their card worth sharing. Then an optional name and the invisible bot check, and the
+ * category is saved into the visitor's list for the district: its page shows the card.
  */
 
 const SHOWN = 12;
 const tagOf = (c: JelaCandidate) => (c.origin === "place" ? "মানচিত্রে আছে" : c.origin === "visitor" ? "পাঠকদের পছন্দ" : "✦ AI-প্রস্তাব");
 const samePick = (a: JelaPick, b: JelaPick) => (a.cid != null && a.cid === b.cid) || (!!a.place && a.place === b.place) || a.name === b.name;
-const toPick = (c: JelaCandidate): JelaPick => (c.id != null ? { name: c.name, cid: c.id } : { name: c.name, place: c.place! });
+const toPick = (c: JelaCandidate): JelaPick =>
+  c.id != null ? { name: c.name, cid: c.id, ...(c.category === "dialect" && c.reason ? { note: meaningOf(c.reason) } : {}) } : { name: c.name, place: c.place! };
 
 export function ListBuilder({
   district,
+  category,
+  others,
   suggestions,
   initial,
   turnstileKey,
 }: {
   district: { slug: string; name: string };
+  /** The category this card is for. */
+  category: JelaCategory;
+  /** The other categories the visitor can make a card for (links). */
+  others: JelaCategory[];
   suggestions: JelaCandidate[];
   initial: { items: JelaItems; nickname: string } | null;
   turnstileKey: string | null;
 }) {
   const router = useRouter();
-  const [items, setItems] = useState<JelaItems>(initial?.items ?? {});
-  const [cat, setCat] = useState(0);
+  const c = categoryOf(category)!;
+  const [picks, setPicksState] = useState<JelaPick[]>(initial?.items[category] ?? []);
   const [step, setStep] = useState<"pick" | "name">("pick");
   const [q, setQ] = useState("");
-  const [why, setWhy] = useState(false);
+  const [why, setWhy] = useState(category === "dialect");
   const [all, setAll] = useState(false);
   const [own, setOwn] = useState("");
   const [nickname, setNickname] = useState(initial?.nickname ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const top = useRef<HTMLDivElement>(null);
 
-  const c = JELA_CATEGORIES[cat];
-  const picks = items[c.key] ?? [];
-  const filled = filledCategories(items);
-  const ready = filled.length >= MIN_CATEGORIES;
+  const ready = picks.length > 0;
   const of = possessive(district.name);
-
-  const pool = suggestions.filter((s) => s.category === c.key);
+  const pool = suggestions.filter((s) => s.category === category);
   const query = q.trim().toLowerCase();
   const found = query ? pool.filter((s) => s.name.toLowerCase().includes(query)) : pool;
   const list = all || query ? found : found.slice(0, SHOWN);
+  const title = `আপনার ${of} ${topTitle(category, PICKS_PER_CATEGORY)}`;
 
   useEffect(() => {
-    track("jela_builder_open", { district: district.slug });
-  }, [district.slug]);
+    track("jela_builder_open", { district: district.slug, category });
+  }, [district.slug, category]);
 
-  function setPicks(key: JelaCategory, next: JelaPick[]) {
-    setItems((prev) => ({ ...prev, [key]: next }));
+  function setPicks(next: JelaPick[]) {
+    setPicksState(next);
     setError(null);
   }
 
   function toggle(p: JelaPick) {
     const at = picks.findIndex((x) => samePick(x, p));
-    if (at >= 0) return setPicks(c.key, picks.filter((_, i) => i !== at));
+    if (at >= 0) return setPicks(picks.filter((_, i) => i !== at));
     if (picks.length >= PICKS_PER_CATEGORY) return setError(`${bn(PICKS_PER_CATEGORY)}টি বাছা হয়ে গেছে। আগে একটি সরান।`);
-    setPicks(c.key, [...picks, p]);
+    setPicks([...picks, p]);
   }
 
   function addOwn() {
@@ -88,7 +94,7 @@ export function ListBuilder({
     if ([...text].length > FREE_TEXT_MAX) return setError(`সর্বোচ্চ ${bn(FREE_TEXT_MAX)} অক্ষর।`);
     if (picks.some((p) => p.name.toLowerCase() === text.toLowerCase())) return setError("এটি আগেই বাছা হয়েছে।");
     if (picks.length >= PICKS_PER_CATEGORY) return setError(`${bn(PICKS_PER_CATEGORY)}টি বাছা হয়ে গেছে। আগে একটি সরান।`);
-    setPicks(c.key, [...picks, { name: text, own: true }]);
+    setPicks([...picks, { name: text, own: true }]);
     setOwn("");
   }
 
@@ -96,109 +102,71 @@ export function ListBuilder({
     if (i === 0) return;
     const next = [...picks];
     [next[i - 1], next[i]] = [next[i], next[i - 1]];
-    setPicks(c.key, next);
-  }
-
-  function go(i: number) {
-    setCat(i);
-    setQ("");
-    setAll(false);
-    setOwn("");
-    setError(null);
-    top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setPicks(next);
   }
 
   if (step === "name") {
     return (
       <TurnstileProvider siteKey={turnstileKey} action="jela_save">
-      <NameStep
-        district={district}
-        items={items}
-        nickname={nickname}
-        setNickname={setNickname}
-        saving={saving}
-        error={error}
-        onBack={() => {
-          setStep("pick");
-          setError(null);
-        }}
-        onSave={async (token) => {
-          setSaving(true);
-          setError(null);
-          const clean = Object.fromEntries(Object.entries(items).filter(([, v]) => v && v.length));
-          const r = await fetch("/api/jela/lists", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ district: district.slug, nickname, items: clean, token }),
-          }).catch(() => null);
-          const d = r ? await r.json().catch(() => ({})) : {};
-          if (!r?.ok) {
-            setSaving(false);
-            setError(d.error ?? "সংরক্ষণ করা গেল না। ইন্টারনেট দেখে আবার চেষ্টা করুন।");
-            return false;
-          }
-          track("jela_list_saved", { district: district.slug, categories: filled.length, status: d.status, edit: initial ? 1 : 0 });
-          router.push(`${d.path}?new=1`);
-          return true;
-        }}
-      />
+        <NameStep
+          district={district}
+          title={title}
+          picks={picks}
+          nickname={nickname}
+          setNickname={setNickname}
+          saving={saving}
+          error={error}
+          onBack={() => {
+            setStep("pick");
+            setError(null);
+          }}
+          onSave={async (token) => {
+            setSaving(true);
+            setError(null);
+            // This card's picks join the visitor's other cards for the district (one list).
+            const items = Object.fromEntries(Object.entries({ ...(initial?.items ?? {}), [category]: picks }).filter(([, v]) => v && v.length));
+            const r = await fetch("/api/jela/lists", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ district: district.slug, nickname, items, token }),
+            }).catch(() => null);
+            const d = r ? await r.json().catch(() => ({})) : {};
+            if (!r?.ok) {
+              setSaving(false);
+              setError(d.error ?? "সংরক্ষণ করা গেল না। ইন্টারনেট দেখে আবার চেষ্টা করুন।");
+              return false;
+            }
+            track("jela_list_saved", { district: district.slug, category, status: d.status, edit: initial?.items[category] ? 1 : 0 });
+            router.push(`${d.path}?c=${category}&new=1`);
+            return true;
+          }}
+        />
       </TurnstileProvider>
     );
   }
 
   return (
-    <div ref={top} className="scroll-mt-4">
+    <div>
       <p className="text-meta font-semibold text-accent">ধাপ ১ / ২ · {district.name}</p>
-      <h1 className="mt-1 text-display font-bold tracking-tight">আপনার {of} সেরা ৩</h1>
-      <p className="mt-0.5 text-meta text-muted">
-        অন্তত {bn(MIN_CATEGORIES)}টি বিষয়ে বাছুন · {bn(filled.length)}টি হয়েছে
+      <h1 className="mt-1 text-display font-bold tracking-tight text-balance">{title}</h1>
+      <p className="mt-0.5 text-meta text-ink-2">
+        {category === "dialect" ? `${of} মানুষ কোন ৩টি শব্দে সবচেয়ে বেশি চেনা যায়? নিচ থেকে বাছুন বা নিজে লিখুন।` : "নিচ থেকে ট্যাপ করে বাছুন বা নিজে লিখুন।"}
       </p>
 
-      <nav aria-label="বিষয়" className="-mx-4 mt-4 overflow-x-auto px-4 pb-1">
-        <ul className="flex gap-2">
-          {JELA_CATEGORIES.map((k, i) => {
-            const n = items[k.key]?.length ?? 0;
-            return (
-              <li key={k.key} className="shrink-0">
-                <button
-                  type="button"
-                  onClick={() => go(i)}
-                  aria-current={i === cat ? "step" : undefined}
-                  className={`flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-meta transition-colors ${
-                    i === cat ? "border-accent bg-accent-soft font-semibold text-accent" : "border-line-strong bg-card text-ink-2 hover:border-accent"
-                  }`}
-                >
-                  <span aria-hidden>{k.icon}</span>
-                  {k.short}
-                  {n > 0 && (
-                    <span className="grid size-5 place-items-center rounded-full bg-accent text-micro font-semibold text-on-accent" aria-label={`${bn(n)}টি বাছা`}>
-                      {bn(n)}
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-
-      <section aria-labelledby="cat-title" className="mt-4">
-        <h2 id="cat-title" className="text-lead font-semibold">
-          <span aria-hidden>{c.icon} </span>
-          {c.label}
-        </h2>
-
+      <section aria-label={c.label} className="mt-4">
         {/* The picks so far, 1 · 2 · 3. */}
-        <ol className="mt-2 grid gap-2" aria-label="আপনার বাছাই">
+        <ol className="grid gap-2" aria-label="আপনার বাছাই">
           {Array.from({ length: PICKS_PER_CATEGORY }, (_, i) => {
             const p = picks[i];
+            const parts = p && category === "dialect" ? wordParts(p) : null;
             return (
               <li key={i} className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 ${p ? "border-accent/40 bg-accent-soft" : "border-dashed border-line-strong"}`}>
                 <span className="w-5 shrink-0 font-bold text-[#b27a10]">{bn(i + 1)}</span>
                 {p ? (
                   <>
                     <span className="min-w-0 flex-1 font-semibold">
-                      {p.name}
+                      {parts ? parts.word : p.name}
+                      {parts?.meaning && <span className="ms-1.5 font-normal text-ink-2">= {parts.meaning}</span>}
                       {p.own && <span className="ms-1.5 text-micro font-normal text-muted">(নিজের লেখা)</span>}
                     </span>
                     {i > 0 && (
@@ -217,7 +185,6 @@ export function ListBuilder({
             );
           })}
         </ol>
-
         {pool.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-meta font-semibold text-ink-2">প্রস্তাব থেকে ট্যাপ করুন</p>
@@ -225,7 +192,7 @@ export function ListBuilder({
               type="button"
               onClick={() => {
                 setWhy((w) => !w);
-                if (!why) track("jela_ask_ai", { district: district.slug, category: c.key });
+                if (!why) track("jela_ask_ai", { district: district.slug, category });
               }}
               aria-pressed={why}
               className="h-9 rounded-full border border-accent/40 px-3 text-meta font-semibold text-accent hover:bg-accent-soft"
@@ -323,17 +290,24 @@ export function ListBuilder({
           </p>
         )}
         <p className="mt-4 text-micro text-muted">
-          ✦ AI-প্রস্তাব: AI দিয়ে আগে থেকে তৈরি, পাশে কেন বিখ্যাত তা লেখা। বাছাই আপনার। আপনার নিজের লেখা অটো-চেক হয়; খারাপ বা রাজনৈতিক কথা পাবলিক হয় না।
+          ✦ AI-প্রস্তাব: AI দিয়ে আগে থেকে তৈরি, পাশে {category === "dialect" ? "মানে" : "কেন বিখ্যাত তা"} লেখা। বাছাই আপনার। আপনার নিজের লেখা অটো-চেক হয়; খারাপ বা রাজনৈতিক কথা পাবলিক হয় না।
         </p>
+
+        {others.length > 0 && (
+          <p className="mt-6 flex flex-wrap items-center gap-2 text-meta text-ink-2">
+            অন্য কার্ড:
+            {others.map((k) => (
+              <a key={k} href={builderPath(district.slug, k)} className="flex h-9 items-center gap-1 rounded-full border border-line-strong bg-card px-3 hover:border-accent">
+                <span aria-hidden>{categoryOf(k)!.icon}</span>
+                {categoryOf(k)!.short}
+              </a>
+            ))}
+          </p>
+        )}
       </section>
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-        <div className="mx-auto flex max-w-xl gap-2">
-          {cat < JELA_CATEGORIES.length - 1 && (
-            <button type="button" onClick={() => go(cat + 1)} className="h-12 flex-1 rounded-full bg-accent-soft font-semibold text-accent hover:bg-accent-soft-hover">
-              পরের বিষয় →
-            </button>
-          )}
+        <div className="mx-auto flex max-w-xl">
           <button
             type="button"
             disabled={!ready}
@@ -344,7 +318,7 @@ export function ListBuilder({
             }}
             className="h-12 flex-1 rounded-full bg-accent font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:bg-line-strong disabled:text-muted"
           >
-            {ready ? "কার্ড বানাই" : `আরও ${bn(MIN_CATEGORIES - filled.length)}টি বিষয় বাকি`}
+            {ready ? (picks.length < PICKS_PER_CATEGORY ? `${bn(picks.length)}টি দিয়েই কার্ড বানাই` : "কার্ড বানাই") : `${bn(PICKS_PER_CATEGORY)}টি বাছুন`}
           </button>
         </div>
       </div>
@@ -355,7 +329,8 @@ export function ListBuilder({
 /** Step 2: an optional name, the bot check, save. */
 function NameStep({
   district,
-  items,
+  title,
+  picks,
   nickname,
   setNickname,
   saving,
@@ -364,7 +339,8 @@ function NameStep({
   onSave,
 }: {
   district: { slug: string; name: string };
-  items: JelaItems;
+  title: string;
+  picks: JelaPick[];
   nickname: string;
   setNickname: (s: string) => void;
   saving: boolean;
@@ -373,7 +349,6 @@ function NameStep({
   onSave: (token: string | null) => Promise<boolean>;
 }) {
   const { getToken, ready, failed: checkFailed } = useTurnstile();
-  const filled = filledCategories(items);
   const waiting = !ready;
 
   return (
@@ -404,7 +379,7 @@ function NameStep({
           />
         </label>
         <p className="text-meta text-ink-2">
-          {bn(filled.length)}টি বিষয়: {filled.map((k) => JELA_CATEGORIES.find((c) => c.key === k)!.short).join(", ")}
+          {title}: {picks.map((p) => wordParts(p).word).join(" · ")}
         </p>
         {checkFailed && <p className="text-meta text-danger">যাচাই করা গেল না। পাতাটি আবার খুলে চেষ্টা করুন।</p>}
         {error && (

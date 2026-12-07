@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { track } from "@/lib/analytics";
-import { builderPath, jelaPath, possessive } from "@/lib/jela/shared";
+import { builderPath, jelaPath, possessive, topTitle, type JelaCategory } from "@/lib/jela/shared";
 import { siteUrl } from "@/lib/site";
 
 /*
@@ -19,6 +19,7 @@ export function ListActions({
   title,
   mine,
   isPublic,
+  category,
 }: {
   id: string;
   district: { slug: string; name: string };
@@ -27,13 +28,16 @@ export function ListActions({
   title: string;
   mine: boolean;
   isPublic: boolean;
+  /** The card's category: edit links go to it. */
+  category?: JelaCategory;
 }) {
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
   const [reporting, setReporting] = useState<"closed" | "open" | "sent">("closed");
   const [reason, setReason] = useState("");
   const url = siteUrl(path);
-  const text = mine ? `আমার ${possessive(district.name)} সেরা ৩ 👇 আপনার তালিকা কী?` : `${title}: সেরা ৩ 👇`;
+  const top = category ? topTitle(category, 3) : "সেরা ৩";
+  const text = mine ? `আমার ${possessive(district.name)} ${top} 👇 আপনার জেলার কী?` : `${title}: ${top} 👇`;
 
   async function share() {
     track("jela_share", { district: district.slug, mine: mine ? 1 : 0 });
@@ -115,7 +119,7 @@ export function ListActions({
             WhatsApp
           </a>
         ) : (
-          <Link href={builderPath(district.slug)} className="grid h-12 place-items-center rounded-full bg-accent-soft font-semibold text-accent hover:bg-accent-soft-hover">
+          <Link href={builderPath(district.slug, category)} className="grid h-12 place-items-center rounded-full bg-accent-soft font-semibold text-accent hover:bg-accent-soft-hover">
             লেখা বদলান
           </Link>
         )}
@@ -128,7 +132,7 @@ export function ListActions({
         )}
         {mine && (
           <>
-            <Link href={builderPath(district.slug)} className="flex h-10 items-center text-ink-2 underline hover:text-accent">
+            <Link href={builderPath(district.slug, category)} className="flex h-10 items-center text-ink-2 underline hover:text-accent">
               তালিকা বদলান
             </Link>
             <button type="button" onClick={remove} className="h-10 text-danger underline">

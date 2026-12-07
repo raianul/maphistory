@@ -7,7 +7,7 @@
 import { ImageResponse } from "next/og";
 import { areaShape } from "../bd-area-shapes";
 import { getDistrict } from "../bd-areas";
-import { categoryOf, CATEGORY_KEYS, bn, possessive, type JelaItems } from "../jela/shared";
+import { categoryOf, CATEGORY_KEYS, bn, possessive, topTitle, type JelaCategory, type JelaItems } from "../jela/shared";
 import { markSvg } from "../logo";
 import { SITE } from "../places";
 import { banglaSvg, svgDataUrl, type ShapedText } from "./bangla-text";
@@ -62,27 +62,38 @@ export type JelaCardInput = {
   team?: boolean;
   pins: { lat: number; lng: number }[];
   format: "post" | "link";
+  /** One category only: "বাগেরহাটের সেরা ৩টি বুলি", its picks large. */
+  only?: JelaCategory;
 };
 
-export async function jelaCard({ district, nickname, items, team, pins, format }: JelaCardInput): Promise<Response> {
+export async function jelaCard({ district, nickname, items, team, pins, format, only }: JelaCardInput): Promise<Response> {
   const d = getDistrict(district)!;
   const post = format === "post";
   const size = post ? { width: 1080, height: 1350 } : { width: 1200, height: 630 };
-  const rows = items ? CATEGORY_KEYS.filter((k) => items[k]?.length) : [];
+  const single = only && items?.[only]?.length ? only : undefined;
+  const rows = single ? [single] : items ? CATEGORY_KEYS.filter((k) => items[k]?.length) : [];
   // The link card has room for 3 categories; the post for all 6, smaller when there are many.
   const shown = post ? rows : rows.slice(0, 3);
   const dense = post && shown.length > 4;
+  // Each category: its #1 large, #2 and #3 smaller beneath (left out on a crowded link card).
+  const rest = post || shown.length <= 2;
   const pad = post ? 80 : 56;
   const inner = post ? size.width - 2 * pad : 760;
-  const fs = post ? (dense ? { label: 24, item: 34, num: 34 } : { label: 30, item: 42, num: 42 }) : { label: 18, item: 26, num: 26 };
+  const fs = post ? (dense ? { label: 20, first: 32, rest: 22 } : { label: 28, first: 48, rest: 32 }) : { label: 16, first: 28, rest: 19 };
+  // A single category: no label, all three large.
+  const big = post ? 64 : 28;
   const shapeSize = post ? (dense ? 460 : 560) : 500;
   const shape = outlineSvg(district, pins, shapeSize);
   const footerNote = team ? "Place & Past টিমের তালিকা" : "পাঠকের পছন্দ · AI-প্রস্তাব থেকে বাছাই";
 
   const [eyebrow, mine, name, by, cta, place, amp, past, tagline, note, more, empty] = await Promise.all([
     banglaSvg("আমার জেলার সেরা ৩", { size: post ? 34 : 24, color: JELA.soft, maxWidth: inner, maxLines: 1, weight: "Regular" }),
-    banglaSvg("আমার", { size: post ? (dense ? 92 : 104) : 64, color: "#ffffff", maxWidth: 400, maxLines: 1 }),
-    banglaSvg(d.name_bn, { size: post ? (dense ? 92 : 104) : 64, color: JELA.amber, maxWidth: inner - (post ? 300 : 220), maxLines: 1 }),
+    single
+      ? banglaSvg(topTitle(single, items![single]!.length), { size: post ? 80 : 42, color: "#ffffff", maxWidth: inner, maxLines: 1 })
+      : banglaSvg("আমার", { size: post ? (dense ? 92 : 104) : 64, color: "#ffffff", maxWidth: 400, maxLines: 1 }),
+    single
+      ? banglaSvg(possessive(d.name_bn), { size: post ? 80 : 42, color: JELA.amber, maxWidth: inner - (post ? 300 : 220), maxLines: 1 })
+      : banglaSvg(d.name_bn, { size: post ? (dense ? 92 : 104) : 64, color: JELA.amber, maxWidth: inner - (post ? 300 : 220), maxLines: 1 }),
     nickname ? banglaSvg(`— ${nickname}`, { size: post ? 36 : 24, color: "#ffffff", maxWidth: inner, maxLines: 1 }) : Promise.resolve(null),
     banglaSvg(`আপনার তালিকা কী? ${SITE.domain.replace(/^www\./, "")}/jela/${district}`, { size: post ? 34 : 22, color: JELA.night, maxWidth: inner - 40, maxLines: 1 }),
     banglaSvg("Place", { size: post ? 36 : 26, color: "#ffffff", maxWidth: 300, maxLines: 1, fontFile: "Fraunces-SemiBold", lineHeight: 1.2 }),
@@ -93,17 +104,21 @@ export async function jelaCard({ district, nickname, items, team, pins, format }
     rows.length > shown.length ? banglaSvg(`+ আরও ${bn(rows.length - shown.length)}টি বিষয়`, { size: 20, color: JELA.soft, maxWidth: 400, maxLines: 1, weight: "Regular" }) : Promise.resolve(null),
     banglaSvg(`${possessive(d.name_bn)} সেরা ৩টি জিনিস কী? আপনার তালিকা বানান।`, { size: post ? 44 : 30, color: "#ffffff", maxWidth: inner, maxLines: 2 }),
   ]);
+  const pickSvg = (n: number, name: string, size: number, color: string) =>
+    Promise.all([
+      banglaSvg(bn(n), { size, color: JELA.amber, maxWidth: 80, maxLines: 1, lineHeight: 1.25 }),
+      banglaSvg(name, { size, color, maxWidth: inner - 110, maxLines: 1, lineHeight: 1.25 }),
+    ]);
   const rowSvgs = await Promise.all(
     shown.map(async (k) => {
       const picks = items![k]!;
-      const [label, ...parts] = await Promise.all([
+      if (single) return { label: null, first: null, others: await Promise.all(picks.map((p, i) => pickSvg(i + 1, p.name, big, "#ffffff"))) };
+      const [label, first, others] = await Promise.all([
         banglaSvg(categoryOf(k)!.label, { size: fs.label, color: JELA.soft, maxWidth: inner, maxLines: 1, weight: "Regular" }),
-        ...picks.flatMap((p, i) => [
-          banglaSvg(bn(i + 1), { size: fs.num, color: JELA.amber, maxWidth: 60, maxLines: 1, lineHeight: 1.25 }),
-          banglaSvg(p.name, { size: fs.item, color: "#ffffff", maxWidth: inner - 100, maxLines: 1, lineHeight: 1.25 }),
-        ]),
+        pickSvg(1, picks[0].name, fs.first, "#ffffff"),
+        rest ? Promise.all(picks.slice(1).map((p, i) => pickSvg(i + 2, p.name, fs.rest, JELA.soft))) : Promise.resolve([]),
       ]);
-      return { label, parts };
+      return { label, first, others };
     }),
   );
   const mark = { svg: markSvg({ pin: JELA.amber, amp: JELA.night }), width: post ? 36 : 26, height: post ? 45 : 32 };
@@ -124,24 +139,49 @@ export async function jelaCard({ district, nickname, items, team, pins, format }
         <div style={{ position: "relative", display: "flex", flexDirection: "column", width: "100%", height: "100%", padding: post ? `${dense ? pad - 16 : pad + 10}px ${pad}px ${pad - 24}px` : `${pad - 16}px ${pad}px ${pad - 26}px` }}>
           <div style={{ display: "flex", flexDirection: "column", gap: post ? 4 : 0 }}>
             {img(eyebrow)}
-            <div style={{ display: "flex", alignItems: "flex-end", gap: post ? 24 : 16 }}>
-              {img(mine)}
-              {img(name)}
-            </div>
+            {single ? (
+              // "বাগেরহাটের / সেরা ৩টি বুলি"
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                {img(name)}
+                {img(mine)}
+              </div>
+            ) : (
+              <div style={{ display: "flex", alignItems: "flex-end", gap: post ? 24 : 16 }}>
+                {img(mine)}
+                {img(name)}
+              </div>
+            )}
           </div>
-          {shown.length ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: post ? (dense ? 10 : 20) : 8, marginTop: post ? (dense ? 26 : 40) : 14, width: inner }}>
+          {single ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: post ? 28 : 8, marginTop: post ? 70 : 14, width: inner }}>
+              {rowSvgs[0].others.map(([n, t], j) => (
+                <div key={j} style={{ display: "flex", alignItems: "center", gap: post ? 20 : 12, background: JELA.panel, borderRadius: post ? 24 : 14, padding: post ? "22px 32px" : "4px 18px" }}>
+                  {img(n)}
+                  {img(t)}
+                </div>
+              ))}
+            </div>
+          ) : shown.length ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: post ? (dense ? 8 : 20) : 8, marginTop: post ? (dense ? 20 : 40) : 14, width: inner }}>
               {rowSvgs.map((r, i) => (
-                <div key={i} style={{ display: "flex", flexDirection: "column", gap: post ? (dense ? 2 : 6) : 0, background: JELA.panel, borderRadius: post ? 24 : 14, padding: post ? (dense ? "10px 26px" : "20px 28px") : "6px 16px" }}>
-                  {img(r.label)}
-                  <div style={{ display: "flex", flexWrap: "wrap", columnGap: post ? 30 : 20, rowGap: 2 }}>
-                    {Array.from({ length: r.parts.length / 2 }, (_, j) => (
-                      <div key={j} style={{ display: "flex", alignItems: "center", gap: post ? 12 : 8 }}>
-                        {img(r.parts[j * 2])}
-                        {img(r.parts[j * 2 + 1])}
-                      </div>
-                    ))}
-                  </div>
+                <div key={i} style={{ display: "flex", flexDirection: "column", gap: post ? (dense ? 0 : 4) : 0, background: JELA.panel, borderRadius: post ? 24 : 14, padding: post ? (dense ? "8px 26px" : "20px 28px") : "6px 16px" }}>
+                  {r.label && img(r.label)}
+                  {r.first && (
+                    <div style={{ display: "flex", alignItems: "center", gap: post ? 14 : 8 }}>
+                      {img(r.first[0])}
+                      {img(r.first[1])}
+                    </div>
+                  )}
+                  {r.others.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", columnGap: post ? 28 : 18 }}>
+                      {r.others.map(([n, t], j) => (
+                        <div key={j} style={{ display: "flex", alignItems: "center", gap: post ? 10 : 6 }}>
+                          {img(n)}
+                          {img(t)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

@@ -1,12 +1,13 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { getDistrict } from "@/lib/bd-areas";
-import { adminLists, rankThreshold, setRankThreshold, updateListAdmin } from "@/lib/jela/db";
-import { isListId, type JelaStatus } from "@/lib/jela/shared";
+import { adminLists, openCategories, rankThreshold, setOpenCategories, setRankThreshold, updateListAdmin } from "@/lib/jela/db";
+import { CATEGORY_KEYS, isCategory, isListId, type JelaStatus } from "@/lib/jela/shared";
 
 /*
  * Admin → আমার জেলা.
  *   GET  ?district=&status=           → { lists, ready, threshold }
  *   PUT  { threshold: 5 }             → the "জেলার সেরা" threshold (lists a district needs)
+ *   PUT  { open: ["dialect", …] }      → the categories visitors can make a card for
  *   PATCH { id, status?, team?, likes_held? } → hide / show a list, mark it "Place & Past টিমের তালিকা",
  *                                      or release likes held after a burst
  */
@@ -17,11 +18,12 @@ async function state(url: string) {
   const u = new URL(url);
   const district = u.searchParams.get("district") ?? undefined;
   const status = u.searchParams.get("status") as JelaStatus | null;
-  const [lists, threshold] = await Promise.all([
+  const [lists, threshold, open] = await Promise.all([
     adminLists({ ...(district && getDistrict(district) ? { district } : {}), ...(status && STATUSES.includes(status) ? { status } : {}) }),
     rankThreshold(),
+    openCategories(),
   ]);
-  return { ...lists, threshold };
+  return { ...lists, threshold, open };
 }
 
 export async function GET(req: Request) {
@@ -38,11 +40,14 @@ export async function GET(req: Request) {
 export async function PUT(req: Request) {
   const admin = await requireAdmin(req);
   if (admin instanceof Response) return admin;
-  const body = (await req.json().catch(() => null)) as { threshold?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { threshold?: unknown; open?: unknown } | null;
   const n = body?.threshold;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 100) return Response.json({ error: "Expected { threshold: 1–100 }" }, { status: 400 });
+  const open = Array.isArray(body?.open) ? CATEGORY_KEYS.filter((k) => (body.open as unknown[]).includes(k)) : null;
+  if (open && (!open.length || !(body!.open as unknown[]).every(isCategory))) return Response.json({ error: "Expected { open: [category, …] } with at least one" }, { status: 400 });
+  if (!open && (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 100)) return Response.json({ error: "Expected { threshold: 1–100 } or { open: [...] }" }, { status: 400 });
   try {
-    await setRankThreshold(n, admin.email ?? admin.userId);
+    if (open) await setOpenCategories(open, admin.email ?? admin.userId);
+    else await setRankThreshold(n as number, admin.email ?? admin.userId);
     return Response.json(await state(req.url), { headers: noStore });
   } catch (e) {
     console.error(e);

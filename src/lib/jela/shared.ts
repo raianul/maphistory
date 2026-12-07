@@ -4,13 +4,14 @@
  */
 
 export const JELA_CATEGORIES = [
-  { key: "place", label: "ঘুরে দেখার জায়গা", short: "জায়গা", icon: "📍", free: true },
-  { key: "food", label: "খাবার ও মিষ্টি", short: "খাবার", icon: "🍮", free: true },
-  { key: "festival", label: "উৎসব ও মেলা", short: "উৎসব", icon: "🎉", free: true },
-  { key: "craft", label: "হস্তশিল্প ও পণ্য", short: "হস্তশিল্প", icon: "🧺", free: true },
+  // One category, one card. Which ones visitors can make is an admin setting (বুলি first).
+  { key: "place", label: "ঘুরে দেখার জায়গা", short: "জায়গা", noun: "জায়গা", icon: "📍", free: true },
+  { key: "dialect", label: "আঞ্চলিক শব্দ বা বুলি", short: "বুলি", noun: "বুলি", icon: "💬", free: true },
+  { key: "food", label: "খাবার ও মিষ্টি", short: "খাবার", noun: "খাবার", icon: "🍮", free: true },
+  { key: "festival", label: "উৎসব ও মেলা", short: "উৎসব", noun: "উৎসব", icon: "🎉", free: true },
+  { key: "craft", label: "হস্তশিল্প ও পণ্য", short: "হস্তশিল্প", noun: "হস্তশিল্প", icon: "🧺", free: true },
   // Historical figures only, from the prepared list: no free text (no living people, no politics).
-  { key: "people", label: "ইতিহাসের মানুষ", short: "মানুষ", icon: "📜", free: false },
-  { key: "dialect", label: "আঞ্চলিক শব্দ বা বুলি", short: "বুলি", icon: "💬", free: true },
+  { key: "people", label: "ইতিহাসের মানুষ", short: "মানুষ", noun: "ইতিহাসের মানুষ", icon: "📜", free: false },
 ] as const;
 
 export type JelaCategory = (typeof JELA_CATEGORIES)[number]["key"];
@@ -18,15 +19,35 @@ export const CATEGORY_KEYS = JELA_CATEGORIES.map((c) => c.key) as JelaCategory[]
 export const categoryOf = (key: string) => JELA_CATEGORIES.find((c) => c.key === key);
 export const isCategory = (k: unknown): k is JelaCategory => typeof k === "string" && CATEGORY_KEYS.includes(k as JelaCategory);
 
+/** The categories open when the admin hasn't chosen: বুলি only, for the launch. */
+export const DEFAULT_OPEN_CATEGORIES: JelaCategory[] = ["dialect"];
+/** "সেরা ৩টি বুলি", "সেরা ২ জন ইতিহাসের মানুষ": a single category card's title. */
+export const topTitle = (k: JelaCategory, n: number) => `সেরা ${bn(n)}${k === "people" ? " জন " : "টি "}${categoryOf(k)!.noun}`;
+
 export const PICKS_PER_CATEGORY = 3;
-export const MIN_CATEGORIES = 3;
 export const FREE_TEXT_MAX = 40;
 export const NICKNAME_MAX = 20;
 /** Lists a district needs before its "জেলার সেরা" ranking shows (the admin can lower it for launch weeks). */
 export const DEFAULT_RANK_THRESHOLD = 10;
 
-/** One pick: a suggestion (cid), one of our map places (place), or the visitor's own words (own). */
-export type JelaPick = { name: string; cid?: number; place?: string; own?: true };
+/**
+ * One pick: a suggestion (cid), one of our map places (place), or the visitor's own words (own).
+ * `note` is a word's meaning (বুলি), copied from the suggestion when the list is saved.
+ */
+export type JelaPick = { name: string; cid?: number; place?: string; own?: true; note?: string };
+
+/**
+ * A বুলি pick as word and meaning: a suggestion carries its meaning in `note`; a visitor's own
+ * words are written "শব্দ = মানে" (or "শব্দ: মানে").
+ */
+export function wordParts(p: JelaPick): { word: string; meaning: string | null } {
+  if (p.note) return { word: p.name, meaning: p.note };
+  const m = p.name.match(/^(.+?)\s*[=:–-]\s*(.+)$/);
+  return m ? { word: m[1].trim(), meaning: m[2].trim() } : { word: p.name, meaning: null };
+}
+
+/** "মানে: কোথায়" → "কোথায়": a suggestion's reason as a meaning. */
+export const meaningOf = (reason: string) => reason.replace(/^\s*মানে\s*[:ঃ]\s*/, "").trim();
 export type JelaItems = Partial<Record<JelaCategory, JelaPick[]>>;
 
 /** A suggestion to pick from: one of our places in the district, or an AI-prepared one. */
@@ -59,7 +80,8 @@ export const filledCategories = (items: JelaItems) => CATEGORY_KEYS.filter((k) =
 
 /**
  * A list sent by the builder, checked for shape only (which suggestions and places exist is checked
- * on the server): known categories, 1–3 picks each, at least 3 categories, text within limits, no
+ * on the server, and so is which categories are open): known categories, 1–3 picks each, at least one
+ * category, text within limits, no
  * pick twice in a category, no free text for people.
  */
 export function parseItems(raw: unknown): { ok: true; items: JelaItems } | { ok: false; error: string } {
@@ -90,7 +112,7 @@ export function parseItems(raw: unknown): { ok: true; items: JelaItems } | { ok:
     if (seen.size !== picks.length) return { ok: false, error: "একই জিনিস দুবার বাছা হয়েছে।" };
     items[key] = picks;
   }
-  if (filledCategories(items).length < MIN_CATEGORIES) return { ok: false, error: `অন্তত ${bn(MIN_CATEGORIES)}টি বিষয়ে বাছুন।` };
+  if (!filledCategories(items).length) return { ok: false, error: "অন্তত একটি বাছুন।" };
   return { ok: true, items };
 }
 
@@ -118,10 +140,10 @@ export const ofPlace = possessive;
 
 /** The list's page and its pages' addresses. */
 export const jelaPath = (district: string) => `/jela/${district}`;
-export const builderPath = (district: string) => `/jela/${district}/banan`;
-export const listPath = (district: string, id: string) => `/jela/${district}/list/${id}`;
-export const cardPath = (id: string, updatedAt: string, format?: "post") =>
-  `/og/jela/${id}?v=${Date.parse(updatedAt).toString(36)}${format ? `&format=${format}` : ""}`;
+export const builderPath = (district: string, category?: JelaCategory) => `/jela/${district}/banan${category ? `?c=${category}` : ""}`;
+export const listPath = (district: string, id: string, category?: JelaCategory) => `/jela/${district}/list/${id}${category ? `?c=${category}` : ""}`;
+export const cardPath = (id: string, updatedAt: string, format?: "post", only?: JelaCategory) =>
+  `/og/jela/${id}?v=${Date.parse(updatedAt).toString(36)}${format ? `&format=${format}` : ""}${only ? `&only=${only}` : ""}`;
 
 /** A list's id: 8 lowercase letters and digits. */
 export const isListId = (s: string) => /^[a-z0-9]{8}$/.test(s);
