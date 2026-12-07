@@ -21,17 +21,23 @@ export const isHomeSection = (v: unknown): v is HomeSectionId => typeof v === "s
 /** How many featured collections, districts and hero pins at most. */
 export const HOME_LIMITS = { collections: 8, districts: 6, heroPins: 10 } as const;
 
+/** Which home page shows at /: the বুলি launch page, or the map home page (kept as the backup). */
+export const HOME_MODES = { buli: "বুলি (আমার জেলার বুলি)", map: "মানচিত্র (আগের হোম পেজ)" } as const;
+export type HomeMode = keyof typeof HOME_MODES;
+
 /**
  * What the admin chose. `collections` and `districts` are slugs in order; null = the default
  * (published collections in their own order; the most opened districts that have a visit plan).
  */
 export type HomeSettings = {
+  mode: HomeMode;
   sections: { id: HomeSectionId; on: boolean }[];
   collections: string[] | null;
   districts: string[] | null;
 };
 
 export const DEFAULT_HOME: HomeSettings = {
+  mode: "buli",
   sections: HOME_SECTION_IDS.map((id) => ({ id, on: true })),
   collections: null,
   districts: null,
@@ -57,6 +63,7 @@ export function normalizeHome(raw: unknown): HomeSettings {
   }
   for (const id of HOME_SECTION_IDS) if (!seen.has(id)) sections.push({ id, on: true });
   return {
+    mode: r.mode === "map" ? "map" : "buli",
     sections,
     collections: slugList(r.collections, HOME_LIMITS.collections),
     districts: slugList(r.districts, HOME_LIMITS.districts),
