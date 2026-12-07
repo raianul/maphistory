@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { track } from "@/lib/analytics";
 import { bn, jelaPath } from "@/lib/jela/shared";
 
-type Group = { slug: string; name: string; districts: { slug: string; bn: string; en: string; lists: number }[] };
+type Group = { slug: string; name: string; districts: { slug: string; bn: string; en: string; lists: number; open: boolean }[] };
 
 /*
  * The 64 districts by division, with a search (Bangla or English: "kumilla", "কুমিল্লা") and
  * "আমার কাছাকাছি", which asks the phone for its location once, only when tapped, and never keeps it.
+ * `map` (the district map) sits under those two, above the list; it is hidden while searching.
  */
-export function DistrictPicker({ groups }: { groups: Group[] }) {
+export function DistrictPicker({ groups, map }: { groups: Group[]; map?: ReactNode }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [near, setNear] = useState<{ state: "idle" | "busy" } | { state: "error"; message: string }>({ state: "idle" });
@@ -66,6 +67,8 @@ export function DistrictPicker({ groups }: { groups: Group[] }) {
         <p className="text-center text-micro text-muted">{near.state === "error" ? <span className="text-danger">{near.message}</span> : "লোকেশন একবারই দেখা হয়, কোথাও রাখা হয় না।"}</p>
       </div>
 
+      {!query && map}
+
       {shown.length === 0 && <p className="text-center text-meta text-muted">এই নামে কোনো জেলা পাওয়া যায়নি।</p>}
       {shown.map((g) => (
         <section key={g.slug} aria-labelledby={`dv-${g.slug}`}>
@@ -77,10 +80,10 @@ export function DistrictPicker({ groups }: { groups: Group[] }) {
               <li key={d.slug}>
                 <Link
                   href={jelaPath(d.slug)}
-                  className="flex min-h-14 flex-col justify-center rounded-xl border border-line bg-card px-3 py-2 font-semibold transition-colors hover:border-accent hover:bg-accent-soft"
+                  className={`flex min-h-14 flex-col justify-center rounded-xl border px-3 py-2 font-semibold transition-colors ${d.open ? "border-line bg-card hover:border-accent hover:bg-accent-soft" : "border-dashed border-line-strong bg-paper text-ink-2"}`}
                 >
                   {d.bn}
-                  <span className="text-micro font-normal text-muted">{d.lists ? `${bn(d.lists)}টি তালিকা` : "প্রথম তালিকা আপনার"}</span>
+                  <span className="text-micro font-normal text-muted">{!d.open ? "শীঘ্রই খুলছে" : d.lists ? `${bn(d.lists)}টি কার্ড` : "প্রথম কার্ড আপনার"}</span>
                 </Link>
               </li>
             ))}

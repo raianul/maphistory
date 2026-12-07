@@ -6,10 +6,12 @@ import { RankingTabs } from "@/components/jela/RankingTabs";
 import { TurnstileProvider } from "@/components/jela/Turnstile";
 import { areaPath, getDistrict } from "@/lib/bd-areas";
 import { featureOn } from "@/lib/features";
-import { districtLists, openCategories, rankThreshold, visitorList } from "@/lib/jela/db";
+import { districtLists, openCategories, openDistricts, rankThreshold, visitorList } from "@/lib/jela/db";
 import { districtRanking, likesOf, monthBest, weekTop } from "@/lib/jela/rank";
 import { pageVisitor } from "@/lib/jela/request";
-import { bn, builderPath, categoryOf, jelaPath, listPath, possessive, topTitle } from "@/lib/jela/shared";
+import { bn, BULI_PATH, builderPath, categoryOf, districtOpen, jelaPath, listPath, possessive, topTitle } from "@/lib/jela/shared";
+import { FacebookIcon } from "@/components/SocialLinks";
+import { FACEBOOK_URL } from "@/lib/links";
 import { SITE } from "@/lib/places";
 
 // Reads the visitor's cookie (to show their own list), so it is rendered per request.
@@ -38,7 +40,7 @@ export default async function JelaDistrictPage({ params, searchParams }: PagePro
   if (!d) notFound();
   const visitor = await pageVisitor();
   const tab = (await searchParams).tab === "new" ? "new" : "week";
-  const [threshold, open] = await Promise.all([rankThreshold(), openCategories()]);
+  const [threshold, open, districts] = await Promise.all([rankThreshold(), openCategories(), openDistricts()]);
   const [mine, recent, week, ranking, best] = await Promise.all([
     visitor ? visitorList(d.slug, visitor) : Promise.resolve(null),
     districtLists(d.slug),
@@ -46,6 +48,8 @@ export default async function JelaDistrictPage({ params, searchParams }: PagePro
     districtRanking(d.slug, threshold),
     monthBest(d.slug),
   ]);
+  // Closed ("শীঘ্রই খুলছে"): no builder, no ranking; a visitor who made a card before still sees theirs.
+  const closed = !districtOpen(districts, d.slug) && !mine;
   const feed = tab === "week" && week.length ? week : recent.lists;
   const likes = await likesOf([...new Set([...feed.map((l) => l.id), ...(best ? [best.list.id] : [])])], visitor);
   const count = ranking.lists;
@@ -54,19 +58,36 @@ export default async function JelaDistrictPage({ params, searchParams }: PagePro
   const of = possessive(d.name_bn);
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-8 md:py-12">
-      <Link href="/jela" className="text-meta text-muted hover:text-accent">
+      <Link href={BULI_PATH} className="text-meta text-muted hover:text-accent">
         ← সব জেলা
       </Link>
       <p className="mt-4 text-meta font-semibold text-accent">আমার জেলার সেরা ৩</p>
       <h1 className="mt-1 text-display font-bold tracking-tight text-balance">{of} সেরা কী?</h1>
       <p className="mt-1 text-ink-2">
-        {open.length === 1 && open[0] === "dialect"
+        {closed
+          ? `${of} মানুষকে কোন ৩টি শব্দে চেনা যায়? জেলাটি খুললে আপনার সেরা ৩ বুলি বেছে কার্ড বানাতে পারবেন।`
+          : open.length === 1 && open[0] === "dialect"
           ? `${of} মানুষকে কোন ৩টি শব্দে চেনা যায়? আপনার সেরা ৩ বুলি বাছুন, কার্ড বানিয়ে শেয়ার করুন।`
           : `${open.map((k) => categoryOf(k)!.short).join(", ")}: প্রতিটির সেরা ৩ বাছুন, কার্ড বানিয়ে শেয়ার করুন।`}{" "}
-        আধা মিনিট লাগে, লগইন লাগে না।
+        {!closed && "আধা মিনিট লাগে, লগইন লাগে না।"}
       </p>
 
-      <div className="mt-5 flex flex-col gap-2">
+      {closed && (
+        <section className="mt-5 rounded-2xl border border-dashed border-line-strong bg-card p-5 text-center">
+          <p className="text-lead font-bold">শীঘ্রই খুলছে</p>
+          <p className="mt-1 text-meta text-ink-2">{of} বুলির কার্ড এখনো খোলেনি। খুললেই জানাবো: Place &amp; Past পেজ ফলো করুন।</p>
+          <a href={FACEBOOK_URL} target="_blank" rel="noreferrer" className="mx-auto mt-3 flex h-12 max-w-xs items-center justify-center gap-2 rounded-full bg-[#1877F2] font-semibold text-white">
+            <FacebookIcon /> পেজ ফলো করুন
+          </a>
+          <p className="mt-3">
+            <Link href={BULI_PATH} className="text-meta font-semibold text-accent hover:underline">
+              খোলা জেলাগুলো মানচিত্রে দেখুন →
+            </Link>
+          </p>
+        </section>
+      )}
+
+      <div className={`mt-5 flex flex-col gap-2 ${closed ? "hidden" : ""}`}>
         {open.map((k) => {
           const made = mine?.items[k]?.length ? mine : null;
           return made ? (
@@ -95,7 +116,7 @@ export default async function JelaDistrictPage({ params, searchParams }: PagePro
         })}
       </div>
 
-      <section aria-labelledby="best" className="mt-8 rounded-2xl border border-line bg-card p-4">
+      <section aria-labelledby="best" className={`mt-8 rounded-2xl border border-line bg-card p-4 ${closed ? "hidden" : ""}`}>
         <h2 id="best" className="font-semibold">
           জেলার সেরা <span className="text-meta font-normal text-muted">· পাঠকদের ভোটে</span>
         </h2>

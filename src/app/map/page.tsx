@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { PlaceMap } from "@/components/PlaceMap";
+import { featureOn } from "@/lib/features";
 import { getPlaces, SITE } from "@/lib/places";
 
 const title = `বাংলাদেশের ইতিহাসের মানচিত্র: ঐতিহাসিক জায়গা, ঘটনা ও গল্প | ${SITE.name}`;
@@ -24,7 +26,9 @@ export const metadata: Metadata = {
 };
 
 // A static page: the map loads its pins itself, square by square, from /api/pins/z/x/y.
-export default function MapPage() {
+// The admin can close it (Admin → Settings → The map page): it then goes to the home page.
+export default async function MapPage() {
+  if (!(await featureOn("map"))) redirect("/");
   return (
     <>
       <h1 className="sr-only">বাংলাদেশের ইতিহাসের মানচিত্র · {SITE.name}</h1>

@@ -7,7 +7,7 @@ import { getDistrict } from "../bd-areas";
 import { db, listMapPins } from "../db";
 import { visitorKey } from "../reactions";
 import { moderate, type Verdict } from "./moderation";
-import { CATEGORY_KEYS, DEFAULT_OPEN_CATEGORIES, DEFAULT_RANK_THRESHOLD, meaningOf, type JelaCandidate, type JelaCategory, type JelaItems, type JelaList, type JelaPick, type JelaStatus } from "./shared";
+import { CATEGORY_KEYS, DEFAULT_OPEN_CATEGORIES, DEFAULT_RANK_THRESHOLD, meaningOf, type JelaCandidate, type JelaCategory, type JelaItems, type JelaList, type JelaPick, type JelaStatus, type OpenDistricts } from "./shared";
 
 const missing = (code?: string) => code === "42P01" || code === "PGRST205";
 const LIST_COLUMNS = "id,district,nickname,items,status,team,created_at,updated_at";
@@ -236,6 +236,18 @@ export async function openCategories(): Promise<JelaCategory[]> {
 
 export async function setOpenCategories(open: JelaCategory[], by?: string): Promise<void> {
   const { error } = await db().from("jela_settings").upsert({ key: "open_categories", value: open, updated_at: new Date().toISOString(), updated_by: by ?? null });
+  if (error) throw new Error(`Database: ${error.message}`);
+}
+
+/** The districts open for cards (null = all). Never throws: an unreadable setting keeps all open. */
+export async function openDistricts(): Promise<OpenDistricts> {
+  const { data, error } = await db().from("jela_settings").select("value").eq("key", "open_districts").maybeSingle();
+  if (error || !Array.isArray(data?.value)) return null;
+  return (data.value as unknown[]).filter((s): s is string => typeof s === "string" && !!getDistrict(s));
+}
+
+export async function setOpenDistricts(open: OpenDistricts, by?: string): Promise<void> {
+  const { error } = await db().from("jela_settings").upsert({ key: "open_districts", value: open ?? "all", updated_at: new Date().toISOString(), updated_by: by ?? null });
   if (error) throw new Error(`Database: ${error.message}`);
 }
 

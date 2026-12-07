@@ -31,6 +31,16 @@ export const NICKNAME_MAX = 20;
 export const DEFAULT_RANK_THRESHOLD = 10;
 
 /**
+ * Which districts visitors can make a card for (Admin → আমার জেলা): null = all of them (the
+ * default, so nothing closes until the admin chooses), else these slugs.
+ */
+export type OpenDistricts = string[] | null;
+export const districtOpen = (open: OpenDistricts, slug: string) => open === null || open.includes(slug);
+
+/** The district map's page: tap a district, make its card. */
+export const BULI_PATH = "/buli";
+
+/**
  * One pick: a suggestion (cid), one of our map places (place), or the visitor's own words (own).
  * `note` is a word's meaning (বুলি), copied from the suggestion when the list is saved.
  */

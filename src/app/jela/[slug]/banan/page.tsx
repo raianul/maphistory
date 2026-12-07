@@ -3,9 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { ListBuilder } from "@/components/jela/ListBuilder";
 import { getDistrict } from "@/lib/bd-areas";
 import { featureOn } from "@/lib/features";
-import { openCategories, suggestionsFor, visitorList } from "@/lib/jela/db";
+import { openCategories, openDistricts, suggestionsFor, visitorList } from "@/lib/jela/db";
 import { pageVisitor } from "@/lib/jela/request";
-import { CATEGORY_KEYS, filledCategories, isCategory, possessive } from "@/lib/jela/shared";
+import { CATEGORY_KEYS, districtOpen, filledCategories, isCategory, jelaPath, possessive } from "@/lib/jela/shared";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,9 @@ export default async function JelaBuilderPage({ params, searchParams }: PageProp
   const d = getDistrict((await params).slug);
   if (!d) notFound();
   const visitor = await pageVisitor();
-  const [suggestions, mine, open] = await Promise.all([suggestionsFor(d.slug), visitor ? visitorList(d.slug, visitor) : Promise.resolve(null), openCategories()]);
+  const [suggestions, mine, open, districts] = await Promise.all([suggestionsFor(d.slug), visitor ? visitorList(d.slug, visitor) : Promise.resolve(null), openCategories(), openDistricts()]);
+  // A closed district ("শীঘ্রই খুলছে"): only a visitor who already made a card there can edit it.
+  if (!mine && !districtOpen(districts, d.slug)) redirect(jelaPath(d.slug));
   // A visitor can make a card for an open category, or edit one they already made.
   const had = mine ? filledCategories(mine.items) : [];
   const allowed = CATEGORY_KEYS.filter((k) => open.includes(k) || had.includes(k));

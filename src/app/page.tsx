@@ -145,7 +145,7 @@ function Hero({ data, jela }: { data: HomeData; jela: boolean }) {
           </form>
           {jela && (
             <Link
-              href="/jela"
+              href="/buli"
               className="flex max-w-xl items-center gap-3 rounded-2xl border border-[#4A4268] bg-[#1F1A38] px-4 py-3 transition-colors hover:bg-[#2A2342] focus-visible:outline-2 focus-visible:outline-[#FFC65C]"
             >
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#FFC65C] text-lg font-bold text-[#15112A]" aria-hidden>

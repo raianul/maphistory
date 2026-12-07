@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseCandidates, candidatesPrompt } from "../src/lib/jela/candidates";
 import { ipDayHash, newListId, ownTexts } from "../src/lib/jela/db";
 import { moderate, ruleCheck } from "../src/lib/jela/moderation";
-import { builderPath, cardPath, isListId, listPath, meaningOf, parseItems, parseNickname, possessive, topTitle, wordParts } from "../src/lib/jela/shared";
+import { builderPath, districtOpen, cardPath, isListId, listPath, meaningOf, parseItems, parseNickname, possessive, topTitle, wordParts } from "../src/lib/jela/shared";
 import { verifyTurnstile } from "../src/lib/jela/turnstile";
 import { outlineSvg } from "../src/lib/og/jela-card";
 
@@ -243,5 +243,14 @@ describe("বুলি check", async () => {
       ["ক্যাডা", "কে", "ক্যাডা আইছে?", true],
       ["মোগো", "আমাদের", "মোগো বাড়ি", false],
     ]);
+  });
+});
+
+describe("open districts", () => {
+  it("keeps every district open until the admin chooses", () => {
+    expect(districtOpen(null, "bagerhat")).toBe(true);
+    expect(districtOpen(["dhaka"], "dhaka")).toBe(true);
+    expect(districtOpen(["dhaka"], "bagerhat")).toBe(false);
+    expect(districtOpen([], "dhaka")).toBe(false);
   });
 });
