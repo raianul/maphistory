@@ -1,7 +1,8 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { invalidatePublicEvents } from "@/lib/events/cache";
-import { getEvent, publishDates, setEventStatus, withProblems } from "@/lib/events/db";
-import { canMove, EVENT_STATUSES, publishProblems, STATUS_EN, type EventStatus } from "@/lib/events/schema";
+import { getEvent, setEventStatus, withProblems } from "@/lib/events/db";
+import { publishEvent } from "@/lib/events/publish";
+import { canMove, EVENT_STATUSES, STATUS_EN, type EventStatus } from "@/lib/events/schema";
 
 /**
  * Move an event through draft → research → review → published → archived: { to: "<status>" }.
@@ -26,16 +27,15 @@ export async function POST(req: Request, { params }: RouteContext<"/api/admin/ev
     if (!canMove(from, to as EventStatus)) {
       return Response.json({ error: `Can't move directly from "${STATUS_EN[from]}" to "${STATUS_EN[to as EventStatus]}"` }, { status: 409 });
     }
+    // Publishing makes the story AI-checked; it verifies nothing (lib/events/publish.ts).
     if (to === "published") {
-      const problems = publishProblems(found.event, found.sources, found.steps);
-      if (problems.length) return Response.json({ error: "Fix these before publishing", problems }, { status: 409 });
+      const r = await publishEvent(found, admin.userId);
+      if (!r.ok) return Response.json({ error: "Fix these before publishing", problems: r.problems }, { status: 409 });
+      return Response.json(withProblems(r.bundle));
     }
-    // Publishing makes the story AI-checked; it verifies nothing (see storyCheck in schema.ts).
-    if (to === "published") await publishDates(id);
     const event = await setEventStatus(found.event, to as EventStatus, admin.userId);
-    if (from === "published" || to === "published") invalidatePublicEvents();
-    const fresh = to === "published" ? await getEvent(id) : undefined;
-    return Response.json(withProblems({ ...(fresh ?? found), event }));
+    if (from === "published") invalidatePublicEvents();
+    return Response.json(withProblems({ ...found, event }));
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

@@ -78,7 +78,7 @@ export function AdminHome({ email }: { email?: string }) {
         </div>
       </Section>
 
-      <Section title="On this day · next 7 days" more={{ href: "/admin/events/today", label: "Open On this day" }}>
+      <Section title="On this day · next 7 days" more={{ href: "/admin/events/week", label: "Approve the week" }}>
         <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-7 md:overflow-visible md:px-0">
           {(data?.days ?? Array.from({ length: 7 }, () => null)).map((d, i) => (
             <DayTile key={i} d={d} today={i === 0} />

@@ -365,6 +365,10 @@ export type HistoricalEvent = EventFieldsT & {
   id: string;
   status: EventStatus;
   published_at: string | null;
+  /** Approved: the daily cron publishes it (as AI-checked) once this time has passed. Undefined before the scheduled_publish migration. */
+  publish_at?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
   ai_assisted: boolean;
   created_by: string | null;
   updated_by: string | null;
