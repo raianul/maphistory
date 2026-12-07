@@ -20,6 +20,7 @@ export function ListActions({
   mine,
   isPublic,
   category,
+  storyCard,
 }: {
   id: string;
   district: { slug: string; name: string };
@@ -30,6 +31,8 @@ export function ListActions({
   isPublic: boolean;
   /** The card's category: edit links go to it. */
   category?: JelaCategory;
+  /** The card at story size (1080×1920), where there is one. */
+  storyCard?: string;
 }) {
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
@@ -52,13 +55,13 @@ export function ListActions({
     window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, "_blank", "noopener,width=640,height=560");
   }
 
-  async function download() {
-    track("jela_download", { district: district.slug });
+  async function download(which: "post" | "story" = "post") {
+    track("jela_download", { district: district.slug, category: category ?? "", size: which });
     setNote("ছবি তৈরি হচ্ছে…");
-    const r = await fetch(card).catch(() => null);
+    const r = await fetch(which === "story" && storyCard ? storyCard : card).catch(() => null);
     if (!r?.ok) return setNote("ছবি তৈরি করা গেল না");
     const blob = await r.blob();
-    const file = new File([blob], `placeandpast-${district.slug}-${id}.png`, { type: blob.type || "image/png" });
+    const file = new File([blob], `placeandpast-${district.slug}-${category ?? "list"}-${which}-${id}.png`, { type: blob.type || "image/png" });
     if (navigator.canShare?.({ files: [file] }) && window.matchMedia("(pointer: coarse)").matches) {
       try {
         await navigator.share({ files: [file], title, text: `${text} ${url}` });
@@ -111,7 +114,7 @@ export function ListActions({
         </button>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={download} className="h-12 rounded-full bg-accent-soft font-semibold text-accent transition-colors hover:bg-accent-soft-hover">
+        <button type="button" onClick={() => download()} className="h-12 rounded-full bg-accent-soft font-semibold text-accent transition-colors hover:bg-accent-soft-hover">
           ছবি ডাউনলোড
         </button>
         {isPublic ? (
@@ -125,6 +128,11 @@ export function ListActions({
         )}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-meta">
+        {storyCard && (
+          <button type="button" onClick={() => download("story")} className="h-10 text-ink-2 underline hover:text-accent">
+            স্টোরির ছবি
+          </button>
+        )}
         {isPublic && (
           <button type="button" onClick={copy} className="h-10 text-ink-2 underline hover:text-accent">
             লিংক কপি

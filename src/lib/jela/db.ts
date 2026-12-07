@@ -42,7 +42,7 @@ export async function districtPlaces(district: string, limit = 60) {
  * The AI-prepared (and later visitor) suggestions of a district. Empty before the migration.
  * `all`: hidden ones too (a saved list may have picked one the AI later dropped).
  */
-async function storedCandidates(district: string, all = false): Promise<JelaCandidate[]> {
+export async function storedCandidates(district: string, all = false): Promise<JelaCandidate[]> {
   let q = db().from("jela_candidates").select("id,category,name_bn,reason_bn,source_url,place_slug,origin").eq("district", district);
   if (!all) q = q.eq("status", "active");
   const { data, error } = await q.order("rank", { ascending: true }).limit(all ? 2000 : 400);

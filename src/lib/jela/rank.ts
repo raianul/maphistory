@@ -176,3 +176,15 @@ async function checkBurst(id: string): Promise<void> {
     .update({ likes_held: true, moderation: { reason: "like-burst", at: new Date().toISOString() } })
     .eq("id", id);
 }
+
+/** How many of a district's counted lists chose a word (or pick) in a category, and of how many. */
+export async function pickVotes(district: string, category: JelaCategory, name: string): Promise<{ n: number; total: number } | null> {
+  const [total, { data, error }] = await Promise.all([
+    countedLists(district),
+    db().from("jela_rankings").select("name,lists").eq("district", district).eq("category", category).limit(400),
+  ]);
+  if (error) return null;
+  const key = name.normalize("NFC").trim().toLowerCase();
+  const row = (data ?? []).find((r) => String(r.name).normalize("NFC").trim().toLowerCase() === key);
+  return row ? { n: Number(row.lists), total } : { n: 0, total };
+}
