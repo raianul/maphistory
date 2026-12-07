@@ -3,6 +3,11 @@
  * Whether each is on is in features.ts (server) and useFeature (browser).
  */
 export const FEATURES = {
+  map: {
+    label: "The map page (/map)",
+    description:
+      "The full history map at /map. Off: /map goes to the home page and the menu's map link is hidden. Place pages, districts, events and videos still open by direct link.",
+  },
   birthday: {
     label: "Birthday history",
     description:

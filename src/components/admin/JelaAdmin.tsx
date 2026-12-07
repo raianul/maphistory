@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getDistrict } from "@/lib/bd-areas";
+import { DISTRICTS, DIVISIONS, districtsOf, getDistrict } from "@/lib/bd-areas";
 import { ago } from "@/lib/format";
 import type { AdminJelaList } from "@/lib/jela/db";
 import { CATEGORY_KEYS, categoryOf, JELA_CATEGORIES, listPath, type JelaCategory, type JelaStatus } from "@/lib/jela/shared";
 import { adminFetch } from "@/lib/supabase-browser";
 import { AdminApp } from "./AdminApp";
 
-type Data = { lists: AdminJelaList[]; ready: boolean; threshold: number; open: JelaCategory[] };
+type Data = { lists: AdminJelaList[]; ready: boolean; threshold: number; open: JelaCategory[]; districts: string[] | null };
 
 const REASONS: Record<string, string> = {
   "bad-word": "bad word",
@@ -69,6 +69,25 @@ function Lists() {
     else setError(d.error ?? `HTTP ${r.status}`);
   }
 
+  /** Saves the open districts: "all", or the given slugs. */
+  async function setDistricts(districts: string[] | "all") {
+    setBusy("districts");
+    setError(null);
+    const r = await adminFetch("/api/admin/jela", { method: "PUT", body: JSON.stringify({ districts }) });
+    const d = await r.json().catch(() => ({}));
+    setBusy(null);
+    if (r.ok) setData(d as Data);
+    else setError(d.error ?? `HTTP ${r.status}`);
+  }
+
+  /** Opens or closes some districts (one, or a whole division). */
+  function toggleDistricts(slugs: string[], on: boolean) {
+    if (!data) return;
+    const now = new Set(data.districts ?? DISTRICTS.map((d) => d.slug));
+    for (const s of slugs) if (on) now.add(s); else now.delete(s);
+    setDistricts(now.size === DISTRICTS.length ? "all" : [...now]);
+  }
+
   async function change(id: string, patch: { status?: JelaStatus; team?: boolean; likes_held?: boolean }) {
     setBusy(id);
     setError(null);
@@ -91,6 +110,8 @@ function Lists() {
           Run <code className="rounded bg-card px-1">supabase/migrations/20261210000000_amar_jela.sql</code> in Supabase (SQL Editor) first.
         </p>
       )}
+
+      <OpenDistricts open={data?.districts} busy={!data || busy === "districts"} onAll={() => setDistricts("all")} onOnly={(slug) => setDistricts([slug])} onToggle={toggleDistricts} />
 
       <section className="rounded-2xl border border-line bg-card px-5 py-4">
         <h2 className="font-semibold">Open categories</h2>
@@ -198,5 +219,85 @@ function Lists() {
         <p className="text-micro text-muted">* the visitor&apos;s own words (checked automatically).</p>
       </section>
     </main>
+  );
+}
+
+/**
+ * Which districts are open for cards: one at a time, or a whole division. Closed ones show
+ * "শীঘ্রই খুলছে · পেজ ফলো করুন" on /buli and on their page; cards already made stay.
+ */
+function OpenDistricts({
+  open,
+  busy,
+  onAll,
+  onOnly,
+  onToggle,
+}: {
+  open: string[] | null | undefined;
+  busy: boolean;
+  onAll: () => void;
+  onOnly: (slug: string) => void;
+  onToggle: (slugs: string[], on: boolean) => void;
+}) {
+  const isOpen = (slug: string) => open === null || !!open?.includes(slug);
+  const count = open === null ? DISTRICTS.length : (open?.length ?? 0);
+  const pill = "h-9 rounded-full border px-3 text-meta disabled:opacity-60";
+  return (
+    <section className="rounded-2xl border border-line bg-card px-5 py-4">
+      <h2 className="font-semibold">Open districts</h2>
+      <p className="mt-1 text-meta text-ink-2">
+        {open === undefined ? "…" : `${count} of ${DISTRICTS.length} open.`} Visitors can only make cards in open districts; the others show “শীঘ্রই খুলছে · পেজ ফলো করুন” on the /buli map and on their page. Closing one keeps the cards already made.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" disabled={busy || open === null} onClick={onAll} className={`${pill} border-line-strong bg-card font-semibold text-ink`}>
+          Open all 64
+        </button>
+        <button type="button" disabled={busy} onClick={() => onOnly("dhaka")} className={`${pill} border-line-strong bg-card font-semibold text-ink`}>
+          Dhaka district only
+        </button>
+      </div>
+      <div className="mt-4 flex flex-col gap-4">
+        {DIVISIONS.map((dv) => {
+          const ds = districtsOf(dv.slug);
+          const opened = ds.filter((d) => isOpen(d.slug)).length;
+          return (
+            <div key={dv.slug}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-meta font-semibold">
+                  {dv.name_en} division <span className="font-normal text-muted">· {opened}/{ds.length} open</span>
+                </h3>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onToggle(ds.map((d) => d.slug), opened < ds.length)}
+                  className="text-meta font-semibold text-accent hover:underline disabled:opacity-60"
+                >
+                  {opened < ds.length ? "Open whole division" : "Close whole division"}
+                </button>
+              </div>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {ds.map((d) => {
+                  const on = isOpen(d.slug);
+                  return (
+                    <li key={d.slug}>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={on}
+                        disabled={busy}
+                        onClick={() => onToggle([d.slug], !on)}
+                        className={`${pill} ${on ? "border-accent bg-accent font-semibold text-on-accent" : "border-line-strong bg-card text-ink-2"}`}
+                      >
+                        {d.name_en}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
