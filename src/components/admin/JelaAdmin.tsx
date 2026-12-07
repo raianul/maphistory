@@ -4,11 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { getDistrict } from "@/lib/bd-areas";
 import { ago } from "@/lib/format";
 import type { AdminJelaList } from "@/lib/jela/db";
-import { CATEGORY_KEYS, categoryOf, listPath, type JelaStatus } from "@/lib/jela/shared";
+import { CATEGORY_KEYS, categoryOf, JELA_CATEGORIES, listPath, type JelaCategory, type JelaStatus } from "@/lib/jela/shared";
 import { adminFetch } from "@/lib/supabase-browser";
 import { AdminApp } from "./AdminApp";
 
-type Data = { lists: AdminJelaList[]; ready: boolean; threshold: number };
+type Data = { lists: AdminJelaList[]; ready: boolean; threshold: number; open: JelaCategory[] };
 
 const REASONS: Record<string, string> = {
   "bad-word": "bad word",
@@ -56,6 +56,19 @@ function Lists() {
     else setError(d.error ?? `HTTP ${r.status}`);
   }
 
+  async function toggleOpen(key: JelaCategory) {
+    if (!data) return;
+    const open = data.open.includes(key) ? data.open.filter((k) => k !== key) : [...data.open, key];
+    if (!open.length) return setError("At least one category stays open.");
+    setBusy("open");
+    setError(null);
+    const r = await adminFetch("/api/admin/jela", { method: "PUT", body: JSON.stringify({ open }) });
+    const d = await r.json().catch(() => ({}));
+    setBusy(null);
+    if (r.ok) setData(d as Data);
+    else setError(d.error ?? `HTTP ${r.status}`);
+  }
+
   async function change(id: string, patch: { status?: JelaStatus; team?: boolean; likes_held?: boolean }) {
     setBusy(id);
     setError(null);
@@ -78,6 +91,32 @@ function Lists() {
           Run <code className="rounded bg-card px-1">supabase/migrations/20261210000000_amar_jela.sql</code> in Supabase (SQL Editor) first.
         </p>
       )}
+
+      <section className="rounded-2xl border border-line bg-card px-5 py-4">
+        <h2 className="font-semibold">Open categories</h2>
+        <p className="mt-1 text-meta text-ink-2">One category, one card. Visitors can only make cards for the open ones; release them one at a time. Closing one keeps the cards already made.</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {JELA_CATEGORIES.map((c) => {
+            const on = data?.open.includes(c.key) ?? false;
+            return (
+              <li key={c.key}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  disabled={!data || busy === "open"}
+                  onClick={() => toggleOpen(c.key)}
+                  className={`flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-meta disabled:opacity-60 ${on ? "border-accent bg-accent font-semibold text-on-accent" : "border-line-strong bg-card text-ink-2"}`}
+                >
+                  <span aria-hidden>{c.icon}</span>
+                  {c.short}
+                  <span className="text-micro">{on ? "· open" : "· closed"}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       <section className="rounded-2xl border border-line bg-card px-5 py-4">
         <h2 className="font-semibold">“জেলার সেরা” threshold</h2>

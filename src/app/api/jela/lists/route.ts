@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDistrict } from "@/lib/bd-areas";
 import { featureOn } from "@/lib/features";
-import { resolvePicks, saveList } from "@/lib/jela/db";
+import { openCategories, resolvePicks, saveList, visitorList } from "@/lib/jela/db";
 import { keepVisitor, requestVisitor } from "@/lib/jela/request";
-import { listPath, parseItems, parseNickname } from "@/lib/jela/shared";
+import { filledCategories, listPath, parseItems, parseNickname } from "@/lib/jela/shared";
 import { verifyTurnstile } from "@/lib/jela/turnstile";
 
 /*
@@ -28,6 +28,10 @@ export async function POST(req: NextRequest) {
   const v = requestVisitor(req);
   if (!(await verifyTurnstile(body?.token, v.ip))) return fail("যাচাই করা গেল না। পাতাটি আবার খুলে চেষ্টা করুন।", 403);
   try {
+    // Only open categories, except ones the visitor's list already had before a category closed.
+    const [open, before] = await Promise.all([openCategories(), visitorList(district, v.visitor)]);
+    const had = before ? filledCategories(before.items) : [];
+    if (filledCategories(items.items).some((k) => !open.includes(k) && !had.includes(k))) return fail("এই বিষয়টি এখনো খোলেনি।");
     const resolved = await resolvePicks(district, items.items);
     if (!resolved.ok) return fail(resolved.error);
     const { list } = await saveList({ district, nickname: nickname.nickname, items: resolved.items, visitor: v.visitor, ipDay: v.ipDay });

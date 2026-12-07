@@ -11,12 +11,18 @@ import { featureOn } from "@/lib/features";
 import { getList } from "@/lib/jela/db";
 import { likesOf, monthBest } from "@/lib/jela/rank";
 import { pageVisitor } from "@/lib/jela/request";
-import { builderPath, cardPath, filledCategories, isListId, jelaPath, listPath, possessive } from "@/lib/jela/shared";
+import { builderPath, cardPath, filledCategories, isCategory, isListId, jelaPath, listPath, possessive, topTitle, type JelaCategory, type JelaItems } from "@/lib/jela/shared";
 import { FACEBOOK_URL, YOUTUBE_URL } from "@/lib/links";
 import { SITE } from "@/lib/places";
 
 // Its maker sees edit and delete (from their cookie): rendered per request.
 export const dynamic = "force-dynamic";
+
+/** The card a list page shows: the asked category (?c=) when the list has it, else বুলি, else its first. */
+function cardCategory(items: JelaItems, asked: unknown): JelaCategory {
+  const filled = filledCategories(items);
+  return isCategory(asked) && filled.includes(asked) ? asked : filled.includes("dialect") ? "dialect" : filled[0];
+}
 
 async function load(slug: string, id: string) {
   const d = getDistrict(slug);
@@ -29,20 +35,23 @@ async function load(slug: string, id: string) {
   return { d, visitor, ...found };
 }
 
-export async function generateMetadata({ params }: PageProps<"/jela/[slug]/list/[id]">): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps<"/jela/[slug]/list/[id]">): Promise<Metadata> {
   const { slug, id } = await params;
   const found = await load(slug, id);
   if (!found) return { robots: { index: false } };
   const { d, list } = found;
-  const title = `${listTitle(list, d.name_bn)}: আমার জেলার সেরা ৩ | ${SITE.name}`;
-  const description = `${firstPicks(list.items)}। আপনার ${possessive(d.name_bn)} সেরা ৩ কী? তালিকা বানিয়ে শেয়ার করুন।`;
-  const image = { url: cardPath(list.id, list.updated_at), width: 1200, height: 630, alt: title };
+  const c = cardCategory(list.items, (await searchParams).c);
+  const name = list.nickname ? possessive(list.nickname) : "একজন পাঠকের";
+  const title = `${name} ${possessive(d.name_bn)} ${topTitle(c, list.items[c]!.length)} | ${SITE.name}`;
+  const description = `${list.items[c]!.map((p) => p.name).join(" · ")}। আপনার ${possessive(d.name_bn)} সেরা ৩ কী? বানিয়ে শেয়ার করুন।`;
+  const url = listPath(slug, id, c);
+  const image = { url: cardPath(list.id, list.updated_at, undefined, c), width: 1200, height: 630, alt: title };
   return {
     title: { absolute: title },
     description,
-    alternates: { canonical: listPath(slug, id) },
+    alternates: { canonical: url },
     robots: list.status === "public" ? undefined : { index: false },
-    openGraph: { type: "article", locale: "bn_BD", siteName: SITE.name, url: listPath(slug, id), title, description, images: [image] },
+    openGraph: { type: "article", locale: "bn_BD", siteName: SITE.name, url, title, description, images: [image] },
     twitter: { card: "summary_large_image", title, description, images: [image.url] },
   };
 }
@@ -57,7 +66,9 @@ export default async function JelaListPage({ params, searchParams }: PageProps<"
   const isPublic = list.status === "public";
   const [likes, best] = isPublic ? await Promise.all([likesOf([list.id], visitor), monthBest(d.slug)]) : [null, null];
   const like = likes?.get(list.id);
-  const fresh = mine && (await searchParams).new === "1";
+  const query = await searchParams;
+  const fresh = mine && query.new === "1";
+  const c = cardCategory(list.items, query.c);
   const of = possessive(d.name_bn);
   const date = new Date(list.created_at).toLocaleDateString("bn-BD", { day: "numeric", month: "long", timeZone: "Asia/Dhaka" });
   return (
@@ -70,7 +81,7 @@ export default async function JelaListPage({ params, searchParams }: PageProps<"
           {list.team ? <TeamBadge /> : <span>পাঠকের তালিকা</span>} · {date}
           {best?.list.id === list.id && <span className="rounded-full bg-[#FFF3D6] px-2 py-0.5 text-micro font-semibold text-[#8a5a12]">এই মাসের সেরা</span>}
         </p>
-        <h1 className="mt-1 text-display font-bold tracking-tight">{fresh ? "আপনার কার্ড তৈরি" : listTitle(list, d.name_bn)}</h1>
+        <h1 className="mt-1 text-display font-bold tracking-tight">{fresh ? "আপনার কার্ড তৈরি" : `${listTitle(list, d.name_bn)}: ${topTitle(c, list.items[c]!.length)}`}</h1>
       </header>
 
       {mine && list.status !== "public" && (
@@ -84,6 +95,7 @@ export default async function JelaListPage({ params, searchParams }: PageProps<"
       <ListCard
         id={list.id}
         updatedAt={list.updated_at}
+        initial={c}
         categories={filledCategories(list.items)}
         counts={Object.fromEntries(filledCategories(list.items).map((k) => [k, list.items[k]!.length]))}
         alt={`${listTitle(list, d.name_bn)}: ${firstPicks(list.items)}`}
@@ -126,8 +138,8 @@ export default async function JelaListPage({ params, searchParams }: PageProps<"
       </section>
 
       {!mine && (
-        <Link href={builderPath(d.slug)} className="mt-6 grid h-14 place-items-center rounded-full bg-accent text-lead font-semibold text-on-accent transition-colors hover:bg-accent-hover">
-          আপনার {of} সেরা ৩ বানান
+        <Link href={builderPath(d.slug, c)} className="mt-6 grid h-14 place-items-center rounded-full bg-accent text-lead font-semibold text-on-accent transition-colors hover:bg-accent-hover">
+          আপনার {of} {topTitle(c, 3)} বানান
         </Link>
       )}
       <p className="mt-6 text-center">

@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ListRow, listTitle } from "@/components/jela/ListBits";
+import { ListRow } from "@/components/jela/ListBits";
 import { RankingTabs } from "@/components/jela/RankingTabs";
 import { TurnstileProvider } from "@/components/jela/Turnstile";
 import { areaPath, getDistrict } from "@/lib/bd-areas";
 import { featureOn } from "@/lib/features";
-import { districtLists, rankThreshold, visitorList } from "@/lib/jela/db";
+import { districtLists, openCategories, rankThreshold, visitorList } from "@/lib/jela/db";
 import { districtRanking, likesOf, monthBest, weekTop } from "@/lib/jela/rank";
 import { pageVisitor } from "@/lib/jela/request";
-import { bn, builderPath, jelaPath, listPath, possessive } from "@/lib/jela/shared";
+import { bn, builderPath, categoryOf, jelaPath, listPath, possessive, topTitle } from "@/lib/jela/shared";
 import { SITE } from "@/lib/places";
 
 // Reads the visitor's cookie (to show their own list), so it is rendered per request.
@@ -38,7 +38,7 @@ export default async function JelaDistrictPage({ params, searchParams }: PagePro
   if (!d) notFound();
   const visitor = await pageVisitor();
   const tab = (await searchParams).tab === "new" ? "new" : "week";
-  const threshold = await rankThreshold();
+  const [threshold, open] = await Promise.all([rankThreshold(), openCategories()]);
   const [mine, recent, week, ranking, best] = await Promise.all([
     visitor ? visitorList(d.slug, visitor) : Promise.resolve(null),
     districtLists(d.slug),
@@ -49,6 +49,8 @@ export default async function JelaDistrictPage({ params, searchParams }: PagePro
   const feed = tab === "week" && week.length ? week : recent.lists;
   const likes = await likesOf([...new Set([...feed.map((l) => l.id), ...(best ? [best.list.id] : [])])], visitor);
   const count = ranking.lists;
+  // Only the released categories are shown (one category, one card).
+  const shownRanking = Object.fromEntries(Object.entries(ranking.categories).filter(([k]) => open.includes(k as never)));
   const of = possessive(d.name_bn);
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-8 md:py-12">
@@ -57,25 +59,41 @@ export default async function JelaDistrictPage({ params, searchParams }: PagePro
       </Link>
       <p className="mt-4 text-meta font-semibold text-accent">আমার জেলার সেরা ৩</p>
       <h1 className="mt-1 text-display font-bold tracking-tight text-balance">{of} সেরা কী?</h1>
-      <p className="mt-1 text-ink-2">ঘুরে দেখার সেরা ৩ জায়গা আর সেরা ৩ আঞ্চলিক বুলি বাছুন, চাইলে খাবার, উৎসবও। কার্ড বানিয়ে শেয়ার করুন। আধা মিনিট লাগে, লগইন লাগে না।</p>
+      <p className="mt-1 text-ink-2">
+        {open.length === 1 && open[0] === "dialect"
+          ? `${of} মানুষকে কোন ৩টি শব্দে চেনা যায়? আপনার সেরা ৩ বুলি বাছুন, কার্ড বানিয়ে শেয়ার করুন।`
+          : `${open.map((k) => categoryOf(k)!.short).join(", ")}: প্রতিটির সেরা ৩ বাছুন, কার্ড বানিয়ে শেয়ার করুন।`}{" "}
+        আধা মিনিট লাগে, লগইন লাগে না।
+      </p>
 
-      {mine ? (
-        <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-accent/30 bg-accent-soft p-4">
-          <p className="font-semibold">আপনার তালিকা: {listTitle(mine, d.name_bn)}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <Link href={listPath(d.slug, mine.id)} className="grid h-12 place-items-center rounded-full bg-accent font-semibold text-on-accent hover:bg-accent-hover">
-              কার্ড ও শেয়ার
+      <div className="mt-5 flex flex-col gap-2">
+        {open.map((k) => {
+          const made = mine?.items[k]?.length ? mine : null;
+          return made ? (
+            <div key={k} className="flex flex-col gap-2 rounded-2xl border border-accent/30 bg-accent-soft p-4">
+              <p className="font-semibold">
+                <span aria-hidden>{categoryOf(k)!.icon} </span>
+                আপনার {topTitle(k, made.items[k]!.length)}: {made.items[k]!.map((p) => p.name).join(" · ")}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Link href={listPath(d.slug, made.id, k)} className="grid h-12 place-items-center rounded-full bg-accent font-semibold text-on-accent hover:bg-accent-hover">
+                  কার্ড ও শেয়ার
+                </Link>
+                <Link href={builderPath(d.slug, k)} className="grid h-12 place-items-center rounded-full bg-card font-semibold text-accent hover:bg-accent-soft-hover">
+                  বদলান
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <Link key={k} href={builderPath(d.slug, k)} className="grid h-14 place-items-center rounded-full bg-accent text-lead font-semibold text-on-accent transition-colors hover:bg-accent-hover">
+              <span>
+                <span aria-hidden>{categoryOf(k)!.icon} </span>
+                আপনার {of} {topTitle(k, 3)} বানান
+              </span>
             </Link>
-            <Link href={builderPath(d.slug)} className="grid h-12 place-items-center rounded-full bg-card font-semibold text-accent hover:bg-accent-soft-hover">
-              তালিকা বদলান
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <Link href={builderPath(d.slug)} className="mt-5 grid h-14 place-items-center rounded-full bg-accent text-lead font-semibold text-on-accent transition-colors hover:bg-accent-hover">
-          আপনার {of} সেরা ৩ বানান
-        </Link>
-      )}
+          );
+        })}
+      </div>
 
       <section aria-labelledby="best" className="mt-8 rounded-2xl border border-line bg-card p-4">
         <h2 id="best" className="font-semibold">
@@ -84,7 +102,7 @@ export default async function JelaDistrictPage({ params, searchParams }: PagePro
         {ranking.ready ? (
           <>
             <p className="mt-0.5 text-micro text-muted">পাঠকদের ভোটে · {bn(count)} জনের তালিকা থেকে। AI বা Place &amp; Past-এর মত নয়।</p>
-            <RankingTabs categories={ranking.categories} />
+            <RankingTabs categories={shownRanking} />
           </>
         ) : (
           <p className="mt-1 text-meta text-ink-2">

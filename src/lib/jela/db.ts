@@ -7,7 +7,7 @@ import { getDistrict } from "../bd-areas";
 import { db, listMapPins } from "../db";
 import { visitorKey } from "../reactions";
 import { moderate, type Verdict } from "./moderation";
-import { CATEGORY_KEYS, DEFAULT_RANK_THRESHOLD, type JelaCandidate, type JelaCategory, type JelaItems, type JelaList, type JelaPick, type JelaStatus } from "./shared";
+import { CATEGORY_KEYS, DEFAULT_OPEN_CATEGORIES, DEFAULT_RANK_THRESHOLD, meaningOf, type JelaCandidate, type JelaCategory, type JelaItems, type JelaList, type JelaPick, type JelaStatus } from "./shared";
 
 const missing = (code?: string) => code === "42P01" || code === "PGRST205";
 const LIST_COLUMNS = "id,district,nickname,items,status,team,created_at,updated_at";
@@ -136,7 +136,7 @@ export async function resolvePicks(district: string, items: JelaItems): Promise<
       else if (p.cid != null) {
         const c = byId.get(p.cid);
         if (!c || c.category !== key) return { ok: false, error: "একটি প্রস্তাব আর পাওয়া যাচ্ছে না। পাতাটি আবার খুলুন।" };
-        resolved.push({ name: c.name, cid: c.id, ...(c.place ? { place: c.place } : {}) });
+        resolved.push({ name: c.name, cid: c.id, ...(c.place ? { place: c.place } : {}), ...(key === "dialect" && c.reason ? { note: meaningOf(c.reason) } : {}) });
       } else if (p.place) {
         const name = placeName.get(p.place);
         if (key !== "place" || !name) return { ok: false, error: "একটি জায়গা এই জেলায় পাওয়া যায়নি।" };
@@ -224,6 +224,19 @@ export async function rankThreshold(): Promise<number> {
   if (error || data == null) return DEFAULT_RANK_THRESHOLD;
   const n = Number(data.value);
   return Number.isInteger(n) && n >= 1 && n <= 100 ? n : DEFAULT_RANK_THRESHOLD;
+}
+
+/** The categories visitors can make a card for now (Admin → আমার জেলা). */
+export async function openCategories(): Promise<JelaCategory[]> {
+  const { data, error } = await db().from("jela_settings").select("value").eq("key", "open_categories").maybeSingle();
+  if (error || !Array.isArray(data?.value)) return DEFAULT_OPEN_CATEGORIES;
+  const open = CATEGORY_KEYS.filter((k) => (data.value as unknown[]).includes(k));
+  return open.length ? open : DEFAULT_OPEN_CATEGORIES;
+}
+
+export async function setOpenCategories(open: JelaCategory[], by?: string): Promise<void> {
+  const { error } = await db().from("jela_settings").upsert({ key: "open_categories", value: open, updated_at: new Date().toISOString(), updated_by: by ?? null });
+  if (error) throw new Error(`Database: ${error.message}`);
 }
 
 export async function setRankThreshold(n: number, by?: string): Promise<void> {

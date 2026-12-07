@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseCandidates, candidatesPrompt } from "../src/lib/jela/candidates";
 import { ipDayHash, newListId, ownTexts } from "../src/lib/jela/db";
 import { moderate, ruleCheck } from "../src/lib/jela/moderation";
-import { cardPath, isListId, parseItems, parseNickname, possessive, topTitle } from "../src/lib/jela/shared";
+import { builderPath, cardPath, isListId, listPath, meaningOf, parseItems, parseNickname, possessive, topTitle, wordParts } from "../src/lib/jela/shared";
 import { verifyTurnstile } from "../src/lib/jela/turnstile";
 import { outlineSvg } from "../src/lib/og/jela-card";
 
@@ -20,10 +20,9 @@ describe("a list's shape", () => {
     if (r.ok) expect(Object.keys(r.items)).toEqual(["place", "dialect", "food", "craft"]);
   });
 
-  it("needs জায়গা and বুলি; the others are optional", () => {
-    expect(parseItems({ place: three.place, dialect: three.dialect })).toMatchObject({ ok: true });
-    expect(parseItems({ place: three.place, food: three.food, craft: three.craft })).toMatchObject({ ok: false, error: expect.stringContaining("বুলি") });
-    expect(parseItems({ place: [], dialect: three.dialect, food: three.food })).toMatchObject({ ok: false, error: expect.stringContaining("জায়গা") });
+  it("needs at least one category: one category makes a card", () => {
+    expect(parseItems({ dialect: three.dialect })).toMatchObject({ ok: true });
+    expect(parseItems({ place: [], dialect: [] })).toMatchObject({ ok: false });
   });
 
   it("refuses more than 3 picks, the same pick twice, and own words for people", () => {
@@ -207,5 +206,19 @@ describe("single-category card", () => {
 
   it("is addressed with &only=", () => {
     expect(cardPath("abcd1234", "2026-12-07T10:00:00Z", "post", "dialect")).toMatch(/&format=post&only=dialect$/);
+  });
+});
+
+describe("বুলি: word and meaning", () => {
+  it("takes a suggestion's meaning, or splits the visitor's own 'শব্দ = মানে'", () => {
+    expect(meaningOf("মানে: কোথায়")).toBe("কোথায়");
+    expect(wordParts({ name: "ক্যাডা", cid: 1, note: "কোথায়" })).toEqual({ word: "ক্যাডা", meaning: "কোথায়" });
+    expect(wordParts({ name: "হাছা = সত্যি", own: true })).toEqual({ word: "হাছা", meaning: "সত্যি" });
+    expect(wordParts({ name: "কিতা", own: true })).toEqual({ word: "কিতা", meaning: null });
+  });
+
+  it("links to one category's builder and card", () => {
+    expect(builderPath("sylhet", "dialect")).toBe("/jela/sylhet/banan?c=dialect");
+    expect(listPath("sylhet", "ab12cd34", "dialect")).toBe("/jela/sylhet/list/ab12cd34?c=dialect");
   });
 });
