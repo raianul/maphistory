@@ -5,6 +5,7 @@
  */
 import { db } from "../db";
 import { inRegion } from "../region";
+import { nextDays } from "./schedule";
 import { publishProblems } from "./schema";
 import type { DateFieldsT, EventDate, EventFieldsT, EventListRow, EventSource, EventStatus, HistoricalEvent, PhaseT, SourceFieldsT, StepFieldsT, TimelineStep } from "./schema";
 
@@ -125,10 +126,16 @@ export async function updateEvent(id: string, fields: EventFieldsT, userId: stri
   return data as HistoricalEvent;
 }
 
-/** Changes status. Publishing records the first publication time (kept if republished later). */
-export async function setEventStatus(current: HistoricalEvent, to: EventStatus, userId: string): Promise<HistoricalEvent> {
+/**
+ * Changes status. Publishing records the first publication time (kept if republished later).
+ * Any status change ends an approval (publish_at), so an unpublished story is never republished by
+ * the cron. `userId` null: the scheduled publish (no admin at the keyboard).
+ */
+export async function setEventStatus(current: HistoricalEvent, to: EventStatus, userId: string | null): Promise<HistoricalEvent> {
   const patch: Record<string, unknown> = { status: to, updated_by: userId };
   if (to === "published" && !current.published_at) patch.published_at = new Date().toISOString();
+  // Only when set: before the scheduled_publish migration the column doesn't exist.
+  if (current.publish_at) patch.publish_at = null;
   const { data, error } = await db().from("historical_events").update(patch).eq("id", current.id).select("*").single();
   if (error) fail(error);
   return data as HistoricalEvent;
@@ -327,4 +334,60 @@ export async function monthCoverage(month: number, year: number): Promise<DayCov
     else if (r.status !== "published" || e.status !== "published") slot.drafts++;
   }
   return out;
+}
+
+// ── The week ahead: approving a week of "On this day" at once ─────────────────────────────
+
+export type WeekItem = {
+  event_id: string;
+  /** The story's title, and that date's own headline. */
+  title: string;
+  date_title: string;
+  year: number;
+  status: EventStatus;
+  /** When an approved story goes live (null: not approved). */
+  publish_at: string | null;
+  /** What blocks publishing (empty: ready). */
+  problems: string[];
+};
+export type WeekDay = { year: number; month: number; day: number; items: WeekItem[] };
+
+/**
+ * The next `n` days (Bangladesh calendar, today first), each with the stories that show on it:
+ * published ones and the drafts waiting for approval. Archived stories are left out.
+ */
+export async function weekAhead(n = 7, now = new Date()): Promise<WeekDay[]> {
+  const days = nextDays(n, now);
+  const months = [...new Set(days.map((d) => d.month))];
+  const { data, error } = await db()
+    .from("historical_event_dates")
+    .select("event_id,month,day,year,title,status,historical_events!inner(id,title,status)")
+    .in("month", months)
+    .neq("historical_events.status", "archived");
+  if (error) fail(error);
+  type Row = { event_id: string; month: number; day: number; year: number; title: string; status: string; historical_events: { title: string; status: EventStatus } | { title: string; status: EventStatus }[] };
+  const rows = ((data ?? []) as unknown as Row[]).filter((r) => days.some((d) => d.month === r.month && d.day === r.day));
+  // Each story once, for its checklist and approval (a few dozen at most).
+  const bundles = new Map<string, EventBundle | undefined>();
+  await Promise.all([...new Set(rows.map((r) => r.event_id))].map(async (id) => bundles.set(id, await getEvent(id))));
+  return days.map((d) => ({
+    ...d,
+    items: rows
+      .filter((r) => r.month === d.month && r.day === d.day)
+      .flatMap((r): WeekItem[] => {
+        const b = bundles.get(r.event_id);
+        if (!b) return [];
+        return [
+          {
+            event_id: r.event_id,
+            title: b.event.title,
+            date_title: r.title,
+            year: r.year,
+            status: b.event.status,
+            publish_at: b.event.publish_at ?? null,
+            problems: b.event.status === "published" ? [] : publishProblems(b.event, b.sources, b.steps),
+          },
+        ];
+      }),
+  }));
 }

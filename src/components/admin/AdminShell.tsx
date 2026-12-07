@@ -31,7 +31,7 @@ function sectionOf(path: string): Section {
   if (path.startsWith("/admin/settings")) return "settings";
   if (path.startsWith("/admin/homepage")) return "homepage";
   if (path.startsWith("/admin/collections")) return "collections";
-  if (path.startsWith("/admin/events/today")) return "otd";
+  if (path.startsWith("/admin/events/today") || path.startsWith("/admin/events/week")) return "otd";
   if (path.startsWith("/admin/events/post")) return "post";
   if (path.startsWith("/admin/events")) return "events";
   return "home";

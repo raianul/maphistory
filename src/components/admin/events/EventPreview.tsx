@@ -11,6 +11,9 @@ import { TimelinePreview } from "./TimelinePreview";
 
 type Loaded = { event: HistoricalEvent; sources: EventSource[]; steps: TimelineStep[]; dates?: EventDate[]; problems: string[] };
 const btn = "h-11 rounded-full px-5 text-meta font-semibold transition-colors disabled:opacity-50";
+/** "Mon 8 Dec, 6 pm" in Bangladesh time. */
+const dhakaTime = (iso: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", weekday: "short", day: "numeric", month: "short", hour: "numeric", hour12: true }).format(new Date(iso));
 
 /**
  * /admin/events/[id]/preview: the event as visitors will see it (text and the timeline on the map),
@@ -50,6 +53,22 @@ export function EventPreview({ id }: { id: string }) {
     if (!r.ok) return setError({ message: d.error ?? `HTTP ${r.status}`, problems: d.problems });
     if (to === "published") sessionStorage.removeItem(`draft-warnings:${id}`);
     setData(d);
+  }
+
+  /** Approve it for its date (or withdraw that); a story already due is published at once. */
+  async function approve(action: "approve" | "unapprove") {
+    setBusy(true);
+    setError(null);
+    const r = await adminFetch("/api/admin/events/approve", { method: "POST", body: JSON.stringify({ ids: [id], action }) });
+    const d = await r.json().catch(() => ({}));
+    const out = d.results?.[0];
+    if (!r.ok || out?.outcome === "blocked" || out?.outcome === "skipped") {
+      setBusy(false);
+      return setError({ message: d.error ?? out?.reason ?? "Couldn't approve", problems: out?.problems });
+    }
+    const fresh = await adminFetch(`/api/admin/events/${id}`);
+    setBusy(false);
+    if (fresh.ok) setData(await fresh.json());
   }
 
   async function remove() {
@@ -104,10 +123,24 @@ export function EventPreview({ id }: { id: string }) {
           </>
         ) : (
           <>
-            <button type="button" disabled={busy || problems.length > 0} onClick={() => move("published")} className={`${btn} bg-accent text-on-accent hover:bg-accent-hover`}>
-              {busy ? "…" : "Publish as AI-checked"}
+            {event.publish_at ? (
+              <span className="flex flex-wrap items-center gap-2 text-meta font-semibold text-accent">
+                ✓ Approved: goes live {dhakaTime(event.publish_at)}
+                <button type="button" disabled={busy} onClick={() => approve("unapprove")} className="font-normal text-muted underline hover:text-ink">
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button type="button" disabled={busy || problems.length > 0} onClick={() => approve("approve")} className={`${btn} bg-accent text-on-accent hover:bg-accent-hover`}>
+                {busy ? "…" : "Approve for its date"}
+              </button>
+            )}
+            <button type="button" disabled={busy || problems.length > 0} onClick={() => move("published")} className={`${btn} bg-accent-soft text-accent hover:bg-accent-soft-hover`}>
+              Publish now
             </button>
-            <span className="text-micro text-muted">Visitors see it labelled &ldquo;AI-checked&rdquo;. Only your own tick on each source and step makes it verified.</span>
+            <span className="basis-full text-micro text-muted">
+              Approved stories go live at 6 pm Bangladesh time the evening before their date. Either way visitors see &ldquo;AI-checked&rdquo;; only your own tick on each source and step makes it verified.
+            </span>
           </>
         )}
         <Link href={`/admin/events/${id}`} className={`${btn} grid place-items-center bg-accent-soft text-accent hover:bg-accent-soft-hover ${published ? "" : "ms-auto"}`}>

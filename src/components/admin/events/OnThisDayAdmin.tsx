@@ -230,6 +230,9 @@ export function OnThisDayAdmin() {
           <h2 className="text-display font-bold tracking-tight">
             {day} {MONTHS[month - 1]}
           </h2>
+          <Link href="/admin/events/week" className="mt-1 inline-block text-meta font-semibold text-accent hover:underline">
+            Approve the next 7 days at once →
+          </Link>
         </div>
         {picked &&
           (picked.live > 0 ? (
