@@ -56,6 +56,7 @@ async function main() {
   }
   for (const [slug, rows] of by) {
     const d = DISTRICTS.find((x) => x.slug === slug)!;
+    if (report[slug] && !only.includes(slug)) continue; // checked in an earlier run
     try {
       const checks = parseBuli(rows, await askGemini(buliPrompt(d.name_bn, d.name_en, rows), { timeoutMs: 120_000 }));
       report[slug] = checks;
