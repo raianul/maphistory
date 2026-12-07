@@ -83,6 +83,14 @@ function Settings() {
           );
         })}
       </section>
+
+      <a href="/admin/jela" className="flex items-center justify-between rounded-2xl border border-line bg-card px-5 py-4 transition-colors hover:border-accent">
+        <span>
+          <span className="block font-semibold">আমার জেলা lists</span>
+          <span className="mt-1 block text-meta text-ink-2">The “জেলার সেরা” threshold, hiding lists, and marking Place &amp; Past team lists.</span>
+        </span>
+        <span aria-hidden>→</span>
+      </a>
     </main>
   );
 }

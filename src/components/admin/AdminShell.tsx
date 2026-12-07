@@ -28,7 +28,7 @@ const SECTIONS: { id: Section; href: string; label: string; icon: string }[] = [
 
 function sectionOf(path: string): Section {
   if (path.startsWith("/admin/places")) return "places";
-  if (path.startsWith("/admin/settings")) return "settings";
+  if (path.startsWith("/admin/settings") || path.startsWith("/admin/jela")) return "settings";
   if (path.startsWith("/admin/homepage")) return "homepage";
   if (path.startsWith("/admin/collections")) return "collections";
   if (path.startsWith("/admin/events/today") || path.startsWith("/admin/events/week")) return "otd";
