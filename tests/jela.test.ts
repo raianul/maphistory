@@ -246,7 +246,7 @@ describe("বুলি check", async () => {
   });
 });
 
-describe("open districts", () => {
+describe("history map open districts", () => {
   it("keeps every district open until the admin chooses", () => {
     expect(districtOpen(null, "bagerhat")).toBe(true);
     expect(districtOpen(["dhaka"], "dhaka")).toBe(true);

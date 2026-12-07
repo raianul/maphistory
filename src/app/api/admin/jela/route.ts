@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { getDistrict } from "@/lib/bd-areas";
-import { adminLists, openCategories, openDistricts, rankThreshold, setOpenCategories, setOpenDistricts, setRankThreshold, updateListAdmin } from "@/lib/jela/db";
+import { adminLists, openCategories, rankThreshold, setOpenCategories, setRankThreshold, updateListAdmin } from "@/lib/jela/db";
 import { CATEGORY_KEYS, isCategory, isListId, type JelaStatus } from "@/lib/jela/shared";
 
 /*
@@ -8,7 +8,6 @@ import { CATEGORY_KEYS, isCategory, isListId, type JelaStatus } from "@/lib/jela
  *   GET  ?district=&status=           → { lists, ready, threshold }
  *   PUT  { threshold: 5 }             → the "জেলার সেরা" threshold (lists a district needs)
  *   PUT  { open: ["dialect", …] }      → the categories visitors can make a card for
- *   PUT  { districts: ["dhaka", …] | "all" } → the districts open for cards (the rest: "শীঘ্রই খুলছে")
  *   PATCH { id, status?, team?, likes_held? } → hide / show a list, mark it "Place & Past টিমের তালিকা",
  *                                      or release likes held after a burst
  */
@@ -19,13 +18,12 @@ async function state(url: string) {
   const u = new URL(url);
   const district = u.searchParams.get("district") ?? undefined;
   const status = u.searchParams.get("status") as JelaStatus | null;
-  const [lists, threshold, open, districts] = await Promise.all([
+  const [lists, threshold, open] = await Promise.all([
     adminLists({ ...(district && getDistrict(district) ? { district } : {}), ...(status && STATUSES.includes(status) ? { status } : {}) }),
     rankThreshold(),
     openCategories(),
-    openDistricts(),
   ]);
-  return { ...lists, threshold, open, districts };
+  return { ...lists, threshold, open };
 }
 
 export async function GET(req: Request) {
@@ -42,18 +40,7 @@ export async function GET(req: Request) {
 export async function PUT(req: Request) {
   const admin = await requireAdmin(req);
   if (admin instanceof Response) return admin;
-  const body = (await req.json().catch(() => null)) as { threshold?: unknown; open?: unknown; districts?: unknown } | null;
-  if (body && "districts" in body) {
-    const d = body.districts;
-    if (d !== "all" && !(Array.isArray(d) && d.every((s) => typeof s === "string" && getDistrict(s)))) return Response.json({ error: 'Expected { districts: [slug, …] | "all" }' }, { status: 400 });
-    try {
-      await setOpenDistricts(d === "all" ? null : [...new Set(d as string[])], admin.email ?? admin.userId);
-      return Response.json(await state(req.url), { headers: noStore });
-    } catch (e) {
-      console.error(e);
-      return Response.json({ error: (e as Error).message }, { status: 500 });
-    }
-  }
+  const body = (await req.json().catch(() => null)) as { threshold?: unknown; open?: unknown } | null;
   const n = body?.threshold;
   const open = Array.isArray(body?.open) ? CATEGORY_KEYS.filter((k) => (body.open as unknown[]).includes(k)) : null;
   if (open && (!open.length || !(body!.open as unknown[]).every(isCategory))) return Response.json({ error: "Expected { open: [category, …] } with at least one" }, { status: 400 });

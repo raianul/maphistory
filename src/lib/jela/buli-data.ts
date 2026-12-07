@@ -5,8 +5,8 @@
  */
 import { DISTRICTS } from "../bd-areas";
 import { db } from "../db";
-import { listCounts, openDistricts } from "./db";
-import { districtOpen, meaningOf } from "./shared";
+import { listCounts } from "./db";
+import { meaningOf } from "./shared";
 
 export type BuliWord = { name: string; meaning: string };
 export type BuliDistrict = { slug: string; bn: string; en: string; division: string; cards: number; open: boolean; words: BuliWord[]; voted: boolean };
@@ -36,9 +36,8 @@ export function topWords(
 }
 
 export async function buliData(): Promise<BuliData> {
-  const [counts, open, cands, votes] = await Promise.all([
+  const [counts, cands, votes] = await Promise.all([
     listCounts().catch(() => new Map<string, number>()),
-    openDistricts(),
     db().from("jela_candidates").select("district,name_bn,reason_bn").eq("category", "dialect").eq("status", "active").order("rank").limit(3000),
     db().from("jela_rankings").select("district,name,points").eq("category", "dialect").order("points", { ascending: false }).limit(3000),
   ]);
@@ -52,7 +51,8 @@ export async function buliData(): Promise<BuliData> {
     en: d.name_en,
     division: d.division,
     cards: counts.get(d.slug) ?? 0,
-    open: districtOpen(open, d.slug),
+    // বুলি is open in every district (the area lock is the history map's, not বুলি's).
+    open: true,
     words: tops.get(d.slug)?.words ?? [],
     voted: tops.get(d.slug)?.voted ?? false,
   }));
