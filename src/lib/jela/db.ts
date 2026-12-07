@@ -239,15 +239,19 @@ export async function setOpenCategories(open: JelaCategory[], by?: string): Prom
   if (error) throw new Error(`Database: ${error.message}`);
 }
 
-/** The districts open for cards (null = all). Never throws: an unreadable setting keeps all open. */
-export async function openDistricts(): Promise<OpenDistricts> {
-  const { data, error } = await db().from("jela_settings").select("value").eq("key", "open_districts").maybeSingle();
+/**
+ * The history map's open districts (Admin → Settings → History map: open areas), null = all.
+ * Kept in jela_settings (a key/value table, so no migration). বুলি is open everywhere: this is
+ * only for the map. Never throws: an unreadable setting keeps all open.
+ */
+export async function mapOpenDistricts(): Promise<OpenDistricts> {
+  const { data, error } = await db().from("jela_settings").select("value").eq("key", "map_open_districts").maybeSingle();
   if (error || !Array.isArray(data?.value)) return null;
   return (data.value as unknown[]).filter((s): s is string => typeof s === "string" && !!getDistrict(s));
 }
 
-export async function setOpenDistricts(open: OpenDistricts, by?: string): Promise<void> {
-  const { error } = await db().from("jela_settings").upsert({ key: "open_districts", value: open ?? "all", updated_at: new Date().toISOString(), updated_by: by ?? null });
+export async function setMapOpenDistricts(open: OpenDistricts, by?: string): Promise<void> {
+  const { error } = await db().from("jela_settings").upsert({ key: "map_open_districts", value: open ?? "all", updated_at: new Date().toISOString(), updated_by: by ?? null });
   if (error) throw new Error(`Database: ${error.message}`);
 }
 

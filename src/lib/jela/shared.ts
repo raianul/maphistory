@@ -31,8 +31,9 @@ export const NICKNAME_MAX = 20;
 export const DEFAULT_RANK_THRESHOLD = 10;
 
 /**
- * Which districts visitors can make a card for (Admin → আমার জেলা): null = all of them (the
- * default, so nothing closes until the admin chooses), else these slugs.
+ * Which districts of the history map are open (Admin → Settings): null = all of them (the
+ * default, so nothing closes until the admin chooses), else these slugs. Not for বুলি: its cards
+ * are open in every district.
  */
 export type OpenDistricts = string[] | null;
 export const districtOpen = (open: OpenDistricts, slug: string) => open === null || open.includes(slug);

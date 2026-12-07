@@ -5,6 +5,7 @@ import { FEATURE_KEYS, FEATURES, type FeatureFlags, type FeatureKey } from "@/li
 import { ago } from "@/lib/format";
 import { adminFetch } from "@/lib/supabase-browser";
 import { AdminApp } from "./AdminApp";
+import { MapAreas } from "./MapAreas";
 
 type Data = { flags: FeatureFlags; rows: Record<string, { updated_at: string; updated_by: string | null }>; ready: boolean };
 
@@ -83,6 +84,8 @@ function Settings() {
           );
         })}
       </section>
+
+      <MapAreas />
 
       <a href="/admin/jela" className="flex items-center justify-between rounded-2xl border border-line bg-card px-5 py-4 transition-colors hover:border-accent">
         <span>
