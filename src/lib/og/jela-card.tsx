@@ -84,7 +84,7 @@ export async function jelaCard({ district, nickname, items, team, pins, format }
     banglaSvg("আমার", { size: post ? (dense ? 92 : 104) : 64, color: "#ffffff", maxWidth: 400, maxLines: 1 }),
     banglaSvg(d.name_bn, { size: post ? (dense ? 92 : 104) : 64, color: JELA.amber, maxWidth: inner - (post ? 300 : 220), maxLines: 1 }),
     nickname ? banglaSvg(`— ${nickname}`, { size: post ? 36 : 24, color: "#ffffff", maxWidth: inner, maxLines: 1 }) : Promise.resolve(null),
-    banglaSvg(`আপনার তালিকা কী? ${SITE.domain}/jela/${district}`, { size: post ? 34 : 22, color: JELA.night, maxWidth: inner - 40, maxLines: 1 }),
+    banglaSvg(`আপনার তালিকা কী? ${SITE.domain.replace(/^www\./, "")}/jela/${district}`, { size: post ? 34 : 22, color: JELA.night, maxWidth: inner - 40, maxLines: 1 }),
     banglaSvg("Place", { size: post ? 36 : 26, color: "#ffffff", maxWidth: 300, maxLines: 1, fontFile: "Fraunces-SemiBold", lineHeight: 1.2 }),
     banglaSvg("&", { size: post ? 36 : 26, color: JELA.amber, maxWidth: 100, maxLines: 1, fontFile: "Fraunces-SemiBoldItalic", lineHeight: 1.2 }),
     banglaSvg("Past", { size: post ? 36 : 26, color: "#ffffff", maxWidth: 300, maxLines: 1, fontFile: "Fraunces-SemiBold", lineHeight: 1.2 }),
@@ -149,9 +149,11 @@ export async function jelaCard({ district, nickname, items, team, pins, format }
             <div style={{ display: "flex", marginTop: post ? 80 : 40, width: inner }}>{img(empty)}</div>
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: post ? 20 : 10, marginTop: "auto" }}>
+            {/* The maker's name gets its own line: beside the CTA it was cut off at the right edge. */}
+            {by && <div style={{ display: "flex" }}>{img(by)}</div>}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20, width: size.width - 2 * pad }}>
               <div style={{ display: "flex", padding: post ? "16px 24px" : "8px 16px", borderRadius: post ? 18 : 12, background: JELA.amber }}>{img(cta)}</div>
-              {by ? img(by) : more ? img(more) : null}
+              {more ? img(more) : null}
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", width: size.width - 2 * pad }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
