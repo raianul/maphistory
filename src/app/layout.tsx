@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics as VercelAnalytics } from "@vercel/analytics/next";
 import { Fraunces, Hind_Siliguri } from "next/font/google";
 import Link from "next/link";
 import { Analytics } from "@/components/Analytics";
@@ -97,6 +98,8 @@ export default async function RootLayout({ children, panel }: LayoutProps<"/">) 
         </footer>
         {panel}
         </FeaturesProvider>
+        {/* Vercel Web Analytics: page views per path, no cookies (turned on in the Vercel project). */}
+        <VercelAnalytics />
       </body>
       <Analytics />
       <MetaPixel />
