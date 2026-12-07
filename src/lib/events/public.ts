@@ -9,7 +9,7 @@ import { db, listPageCandidates } from "../db";
 import { findPlacePage } from "../place-links";
 import { inRegion } from "../region";
 import { EVENTS_CACHE_TAG } from "./cache";
-import type { EventSource, HistoricalEvent, PhaseT, TimelineStep } from "./schema";
+import { storyCheck, type EventSource, type HistoricalEvent, type PhaseT, type TimelineStep } from "./schema";
 
 /**
  * What the "On this day" list shows for one anniversary: that day's own title and summary
@@ -63,6 +63,11 @@ export type PublicEvent = Pick<
   })[];
   /** The story's main place's page, when it has one. */
   place_slug?: string;
+  /**
+   * How checked the story is, shown to visitors: "verified" only when a person has verified every
+   * source and step by hand; otherwise "ai_checked" (publishing never verifies anything).
+   */
+  check: "ai_checked" | "verified";
 };
 
 const withPage = (slug: string | undefined) => (slug ? { place_slug: slug } : {});
@@ -157,7 +162,7 @@ async function loadEvent(slug: string): Promise<PublicEvent | null> {
   if (error) throw new Error(`Database: ${error.message}`);
   if (!e || !visible(e)) return null;
   const [src, steps, dates, pages] = await Promise.all([
-    db().from("historical_event_sources").select("id,title,url,author_or_publisher,published_on,source_type").eq("event_id", e.id).order("position"),
+    db().from("historical_event_sources").select("id,title,url,author_or_publisher,published_on,source_type,verified").eq("event_id", e.id).order("position"),
     db().from("historical_event_timeline_steps").select("*, historical_event_step_sources(source_id)").eq("event_id", e.id).order("position"),
     db().from("historical_event_dates").select("year,month,day,title,summary,step_id").eq("event_id", e.id).eq("status", "published").order("month").order("day"),
     listPageCandidates().catch(() => []),
@@ -189,7 +194,10 @@ async function loadEvent(slug: string): Promise<PublicEvent | null> {
     cover_image: e.cover_image,
     ...withPage(findPlacePage(pages, { name: e.place_name, lat: e.lat, lng: e.lng })),
     phases: e.phases ?? [],
-    sources: src.data ?? [],
+    // A published story is at least AI-checked; never more than its own human ticks say.
+    check: storyCheck({ published_at: e.published_at ?? "published" }, src.data ?? [], (steps.data ?? []) as RawStep[]) === "verified" ? "verified" : "ai_checked",
+    // The "verified" flag stays internal: visitors get the story's label (check), not per-item ticks.
+    sources: (src.data ?? []).map((s) => ({ id: s.id, title: s.title, url: s.url, author_or_publisher: s.author_or_publisher, published_on: s.published_on, source_type: s.source_type })),
     // Only what visitors need, field by field (never admin ids or the internal "verified" flag).
     steps: ((steps.data ?? []) as RawStep[]).map((r) => ({
       id: r.id,
@@ -221,7 +229,7 @@ async function loadEvent(slug: string): Promise<PublicEvent | null> {
 
 /** One published event by its slug (null if it doesn't exist, isn't published, or is outside the map's region). */
 export function publicEvent(slug: string): Promise<PublicEvent | null> {
-  return unstable_cache(() => loadEvent(slug), ["public-event", slug], { tags: [EVENTS_CACHE_TAG], revalidate: 600 })();
+  return unstable_cache(() => loadEvent(slug), ["public-event-v2", slug], { tags: [EVENTS_CACHE_TAG], revalidate: 600 })();
 }
 
 /** Every published event with a page (/event/<slug>) and its days (MM-DD), for the sitemap and the day pages. */

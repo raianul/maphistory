@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { addEventLayers, drawSteps, drawsOnMap, stepBounds, stepColor } from "@/lib/events/draw";
-import { EVIDENCE_EN, LOCATION_PRECISION_EN, PHASE_PALETTE, type HistoricalEvent, type TimelineStep } from "@/lib/events/schema";
+import { EVIDENCE_EN, itemCheck, LOCATION_PRECISION_EN, PHASE_PALETTE, type HistoricalEvent, type TimelineStep } from "@/lib/events/schema";
 import { loadStyle, lockFlat } from "@/lib/map-style";
 import { THEME } from "@/lib/theme";
+import { CheckBadge } from "./shared";
 
 /**
  * The timeline as visitors will see it: a map and a step card side by side, previous/next and a
@@ -97,7 +98,7 @@ export function TimelinePreview({ event, steps }: { event: HistoricalEvent; step
             {s.evidence !== "documented" && (
               <span className={`rounded-full px-2 py-0.5 ${s.evidence === "disputed" ? "bg-warning-soft text-warning" : "bg-hover text-ink-2"}`}>{EVIDENCE_EN[s.evidence]}</span>
             )}
-            {!s.verified && <span className="rounded-full bg-warning-soft px-2 py-0.5 text-warning">Not verified</span>}
+            {!s.verified && <CheckBadge level={itemCheck(s, event)} />}
           </p>
           {s.image && (
             <figure className="mt-3">

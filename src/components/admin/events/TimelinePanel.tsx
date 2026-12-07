@@ -5,6 +5,7 @@ import { drawsOnMap, stepColor } from "@/lib/events/draw";
 import {
   EVIDENCE_EN,
   EVIDENCE_LEVELS,
+  itemCheck,
   LOCATION_PRECISION_EN,
   LOCATION_PRECISIONS,
   MAP_TYPE_EN,
@@ -21,6 +22,7 @@ import {
 import { adminFetch } from "@/lib/supabase-browser";
 import { ImagePicker } from "./ImagePicker";
 import { MapPicker, type PickedPlace } from "./MapPicker";
+import { CheckBadge } from "./shared";
 import { TimelinePreview } from "./TimelinePreview";
 
 type Loaded = { event: HistoricalEvent; sources: EventSource[]; steps: TimelineStep[]; dates?: EventDate[]; problems: string[] };
@@ -263,7 +265,7 @@ function StepList({
             {/* On a phone these move to a second line (the row wraps). */}
             <span className="ms-auto flex shrink-0 gap-1 sm:ms-0">
               <span className={`rounded-full px-2 py-0.5 text-micro ${s.source_ids.length ? "bg-hover text-ink-2" : "bg-warning-soft text-warning"}`}>{s.source_ids.length} {s.source_ids.length === 1 ? "source" : "sources"}</span>
-              <span className={`rounded-full px-2 py-0.5 text-micro ${s.verified ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}>{s.verified ? "✓ Verified" : "Not verified"}</span>
+              <CheckBadge level={itemCheck(s, data.event)} />
             </span>
             <span className="flex shrink-0">
               <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move step ${i + 1} up`} className="grid size-8 place-items-center rounded-full text-ink-2 hover:bg-hover disabled:opacity-25">

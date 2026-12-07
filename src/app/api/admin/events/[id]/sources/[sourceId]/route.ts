@@ -25,7 +25,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   }
 }
 
-/** Remove a source. A published event keeps at least one verified source. */
+/** Remove a source. A published event keeps at least one source. */
 export async function DELETE(req: Request, { params }: Ctx) {
   const admin = await requireAdmin(req);
   if (admin instanceof Response) return admin;
@@ -43,8 +43,8 @@ export async function DELETE(req: Request, { params }: Ctx) {
     }
     if (found.event.status === "published") {
       const left = found.sources.filter((s) => s.id !== sourceId);
-      if (!left.some((s) => s.verified)) {
-        return Response.json({ error: "Can't delete the last verified source of a published event. Unpublish it or add another source first." }, { status: 409 });
+      if (!left.length) {
+        return Response.json({ error: "Can't delete the last source of a published event. Unpublish it or add another source first." }, { status: 409 });
       }
     }
     await deleteSource(id, sourceId);

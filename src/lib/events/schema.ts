@@ -55,7 +55,7 @@ export const SOURCE_TYPE_BN: Record<(typeof SOURCE_TYPES)[number], string> = {
 
 /**
  * Which status changes are allowed. A draft can be published straight away (the admin has reviewed
- * it on the preview; publishing verifies it); unpublishing sends an event back to review; archived
+ * it on the preview; publishing makes it AI-checked, not verified); unpublishing sends an event back to review; archived
  * events can be restored as drafts.
  */
 export const TRANSITIONS: Record<EventStatus, EventStatus[]> = {
@@ -432,10 +432,10 @@ export type EventSource = SourceFieldsT & {
  * What must be true before an event can be published. Returns the problems, in Bangla, or [] when
  * it is ready.
  *
- * Publishing IS the admin's verification: clicking "publish" marks the event's sources and steps
- * as verified by that admin (lib/events/publish.ts). So this list holds only what would make the
- * public page broken or misleading — text, a date, a source, a place on the map, steps that can be
- * drawn — not per-item "verified" ticks.
+ * Publishing makes the story AI-checked, never verified (see storyCheck): only a person's own tick
+ * on a source or step verifies it. So this list holds only what would make the public page broken
+ * or misleading (text, a date, a source, a place on the map, steps that can be drawn), not
+ * per-item "verified" ticks.
  */
 export function publishProblems(e: HistoricalEvent, sources: EventSource[], steps: TimelineStep[] = []): string[] {
   const problems: string[] = [];
@@ -462,6 +462,43 @@ export function publishProblems(e: HistoricalEvent, sources: EventSource[], step
   return problems;
 }
 
+
+// ── How checked a story is (AI transparency) ─────────────────────────────────────────────
+
+/**
+ * How far an item (a source, a step, or a whole story) has been checked:
+ *  - "verified": a person opened the source and checked it, and ticked "verified" by hand.
+ *    Nothing automatic ever sets this, publishing included.
+ *  - "ai_checked": published through "Publish as AI-checked". The research AI's claims were
+ *    matched word for word against the retrieved sources (lib/research/validate.ts), and an admin
+ *    read it on the preview, but no person has verified it against the sources.
+ *  - "unchecked": neither (a draft never published).
+ */
+export const CHECK_LEVELS = ["unchecked", "ai_checked", "verified"] as const;
+export type CheckLevel = (typeof CHECK_LEVELS)[number];
+
+export const CHECK_EN: Record<CheckLevel, string> = { unchecked: "Not verified", ai_checked: "✦ AI-checked", verified: "✓ Verified" };
+export const CHECK_BN: Record<Exclude<CheckLevel, "unchecked">, { label: string; note: string }> = {
+  ai_checked: { label: "✦ AI দিয়ে যাচাই", note: "সূত্রের সঙ্গে AI মিলিয়ে দেখেছে; কোনো মানুষ এখনো সূত্র খুলে যাচাই করেননি। ভুল থাকতে পারে।" },
+  verified: { label: "✓ মানুষের যাচাই করা", note: "আমাদের একজন সম্পাদক প্রতিটি সূত্র খুলে তথ্যগুলো মিলিয়ে দেখেছেন।" },
+};
+
+/** Once published (now or before), a story counts as AI-checked; first publication time marks it. */
+const wasPublished = (e: Pick<HistoricalEvent, "published_at">) => !!e.published_at;
+
+/** One source's or step's level: its own human tick, else the story's AI check. */
+export function itemCheck(item: { verified: boolean }, e: Pick<HistoricalEvent, "published_at">): CheckLevel {
+  return item.verified ? "verified" : wasPublished(e) ? "ai_checked" : "unchecked";
+}
+
+/**
+ * The whole story's level: "verified" only when a person has verified every source and every
+ * step (and there is at least one source); otherwise "ai_checked" once published.
+ */
+export function storyCheck(e: Pick<HistoricalEvent, "published_at">, sources: { verified: boolean }[], steps: { verified: boolean }[]): CheckLevel {
+  if (sources.length && sources.every((s) => s.verified) && steps.every((s) => s.verified)) return "verified";
+  return wasPublished(e) ? "ai_checked" : "unchecked";
+}
 
 /** Whether a status change is allowed (publishing also needs publishProblems to be empty). */
 export function canMove(from: EventStatus, to: EventStatus): boolean {

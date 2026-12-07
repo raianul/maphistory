@@ -341,17 +341,17 @@ describe.skipIf(!ON)("on this day: generate and publish (database)", () => {
     expect(publishProblems(b.event, b.sources, b.steps)).toEqual([]);
   });
 
-  it("publishing is the admin's verification: everything becomes verified", async () => {
+  it("publishing makes the story AI-checked and verifies nothing", async () => {
     const events = await generate(MALICIOUS, { ...candidate, title_bn: `${candidate.title_bn} ২` });
     const id = (events.at(-1) as { event_id: string }).event_id;
-    const { verifyAll } = await import("../../src/lib/events/db");
+    const { storyCheck } = await import("../../src/lib/events/schema");
     const b = (await getEvent(id))!;
-    await verifyAll(id, ADMIN);
     await setEventStatus(b.event, "published", ADMIN);
     const after = (await getEvent(id))!;
     expect(after.event.status).toBe("published");
-    expect(after.sources.every((s) => s.verified)).toBe(true);
-    expect(after.steps.every((s) => s.verified)).toBe(true);
+    expect(after.sources.some((s) => s.verified)).toBe(false);
+    expect(after.steps.some((s) => s.verified)).toBe(false);
+    expect(storyCheck(after.event, after.sources, after.steps)).toBe("ai_checked");
   });
 
   it("an unconfirmed suggestion still generates, with a warning to check the source", async () => {
@@ -446,10 +446,9 @@ describe.skipIf(!ON)("stories with several dates (database)", () => {
   });
 
   it("publishing the story publishes its dates", async () => {
-    const { verifyAll, publishDates } = await import("../../src/lib/events/db");
+    const { publishDates } = await import("../../src/lib/events/db");
     const b = (await getEvent(taherId))!;
     await db().from("historical_events").update({ lat: 23.71, lng: 90.4, place_name: "ঢাকা" }).eq("id", taherId);
-    await verifyAll(taherId, ADMIN);
     await publishDates(taherId);
     await setEventStatus({ ...b.event, lat: 23.71, lng: 90.4 }, "published", ADMIN);
     expect((await getEvent(taherId))!.dates.every((d) => d.status === "published")).toBe(true);
