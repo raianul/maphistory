@@ -253,7 +253,9 @@ export function slugFor(year: number, hint: string): string {
 }
 
 /** Letters from other Indian scripts the model sometimes slips into Bangla (e.g. Telugu in "জন্মగ్రహণ"). */
-const FOREIGN_INDIC = /[\u0900-\u097F\u0A00-\u0D7F]/;
+// The Devanagari block also holds the danda । and double danda ॥ (U+0964-0965): Bangla's own full
+// stops, so they are left out.
+const FOREIGN_INDIC = /[\u0900-\u0963\u0966-\u097F\u0A00-\u0D7F]/;
 /** Bangla text with stray letters of other Indian scripts: flagged, so the admin fixes it. */
 export const hasForeignScript = (t: string | null | undefined) => !!t && FOREIGN_INDIC.test(t);
 
