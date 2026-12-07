@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { track } from "@/lib/analytics";
+import { TurnstileProvider, useTurnstile } from "./Turnstile";
 import {
   bn,
   FREE_TEXT_MAX,
@@ -24,17 +25,6 @@ import {
  * 1, 2, 3 in the order tapped, ↑ moves one up. At least 3 categories, then an optional name and the
  * invisible bot check, and the list is saved: its page shows the card.
  */
-
-type Turnstile = {
-  render: (el: HTMLElement, opts: Record<string, unknown>) => string;
-  reset: (id?: string) => void;
-  remove: (id?: string) => void;
-};
-declare global {
-  interface Window {
-    turnstile?: Turnstile;
-  }
-}
 
 const SHOWN = 12;
 const tagOf = (c: JelaCandidate) => (c.origin === "place" ? "মানচিত্রে আছে" : c.origin === "visitor" ? "পাঠকদের পছন্দ" : "✦ AI-প্রস্তাব");
@@ -120,6 +110,7 @@ export function ListBuilder({
 
   if (step === "name") {
     return (
+      <TurnstileProvider siteKey={turnstileKey} action="jela_save">
       <NameStep
         district={district}
         items={items}
@@ -127,7 +118,6 @@ export function ListBuilder({
         setNickname={setNickname}
         saving={saving}
         error={error}
-        turnstileKey={turnstileKey}
         onBack={() => {
           setStep("pick");
           setError(null);
@@ -152,6 +142,7 @@ export function ListBuilder({
           return true;
         }}
       />
+      </TurnstileProvider>
     );
   }
 
@@ -369,7 +360,6 @@ function NameStep({
   setNickname,
   saving,
   error,
-  turnstileKey,
   onBack,
   onSave,
 }: {
@@ -379,56 +369,12 @@ function NameStep({
   setNickname: (s: string) => void;
   saving: boolean;
   error: string | null;
-  turnstileKey: string | null;
   onBack: () => void;
   onSave: (token: string | null) => Promise<boolean>;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  const widget = useRef<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [checkFailed, setCheckFailed] = useState(false);
+  const { getToken, ready, failed: checkFailed } = useTurnstile();
   const filled = filledCategories(items);
-
-  // Cloudflare Turnstile: loaded only here, runs by itself; asks nothing of a real visitor.
-  useEffect(() => {
-    if (!turnstileKey) return;
-    let gone = false;
-    const mount = () => {
-      if (gone || !box.current || !window.turnstile || widget.current) return;
-      widget.current = window.turnstile.render(box.current, {
-        sitekey: turnstileKey,
-        action: "jela_save",
-        appearance: "interaction-only",
-        language: "bn",
-        callback: (t: string) => {
-          setToken(t);
-          setCheckFailed(false);
-        },
-        "expired-callback": () => setToken(null),
-        "error-callback": () => setCheckFailed(true),
-      });
-    };
-    if (window.turnstile) mount();
-    else {
-      const id = "cf-turnstile";
-      let s = document.getElementById(id) as HTMLScriptElement | null;
-      if (!s) {
-        s = document.createElement("script");
-        s.id = id;
-        s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        s.async = true;
-        document.head.appendChild(s);
-      }
-      s.addEventListener("load", mount);
-    }
-    return () => {
-      gone = true;
-      if (widget.current) window.turnstile?.remove(widget.current);
-      widget.current = null;
-    };
-  }, [turnstileKey]);
-
-  const waiting = !!turnstileKey && !token;
+  const waiting = !ready;
 
   return (
     <div>
@@ -442,12 +388,8 @@ function NameStep({
         className="mt-4 flex flex-col gap-3"
         onSubmit={async (e) => {
           e.preventDefault();
-          const ok = await onSave(token);
-          if (!ok && widget.current) {
-            // A token is good once: a new one for the next try.
-            window.turnstile?.reset(widget.current);
-            setToken(null);
-          }
+          // A token is good once: getToken() asks for the next one.
+          await onSave(await getToken());
         }}
       >
         <label className="flex flex-col gap-1">
@@ -464,7 +406,6 @@ function NameStep({
         <p className="text-meta text-ink-2">
           {bn(filled.length)}টি বিষয়: {filled.map((k) => JELA_CATEGORIES.find((c) => c.key === k)!.short).join(", ")}
         </p>
-        <div ref={box} />
         {checkFailed && <p className="text-meta text-danger">যাচাই করা গেল না। পাতাটি আবার খুলে চেষ্টা করুন।</p>}
         {error && (
           <p className="text-meta text-danger" role="alert">

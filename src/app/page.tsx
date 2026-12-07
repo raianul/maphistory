@@ -47,7 +47,7 @@ const card = "rounded-2xl border border-line bg-card";
 const eventUrl = (e: PublicEventCard) => `${MAP_PATH}?event=${encodeURIComponent(e.slug)}${e.md ? `&on=${e.md}` : ""}${e.step ? `&step=${e.step}` : ""}`;
 
 export default async function Home() {
-  const [data, birthday, trip] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip")]);
+  const [data, birthday, trip, jela] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip"), featureOn("jela")]);
   const shown = shownSections(data.settings).filter((s) => s !== "trips" || trip);
   // With videos to show, the follow box joins their row as the last card.
   const withFollow = shown.includes("follow") && shown.includes("video") && data.videos.length > 0;
@@ -55,7 +55,7 @@ export default async function Home() {
   return (
     <div className={`home-page ${serif.variable} bg-paper`}>
       <HomeHeader />
-      <Hero data={data} />
+      <Hero data={data} jela={jela} />
       <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-8 md:grid md:grid-flow-dense md:grid-cols-2 md:items-start md:gap-x-6 md:gap-y-12 md:px-8 md:py-14 lg:grid-cols-3">
         {sections.map((id) => (
           <Section key={id} id={id} data={data} birthday={birthday} withFollow={withFollow} />
@@ -96,7 +96,7 @@ function HomeHeader() {
   );
 }
 
-function Hero({ data }: { data: HomeData }) {
+function Hero({ data, jela }: { data: HomeData; jela: boolean }) {
   return (
     <section className="relative overflow-hidden bg-[#15112A] text-white">
       <div aria-hidden className="pointer-events-none absolute -end-16 -top-10 size-64 rounded-full bg-[radial-gradient(circle,rgba(255,198,92,0.32)_0%,rgba(255,198,92,0)_70%)]" />
@@ -143,6 +143,23 @@ function Hero({ data }: { data: HomeData }) {
               খুঁজুন
             </button>
           </form>
+          {jela && (
+            <Link
+              href="/jela"
+              className="flex max-w-xl items-center gap-3 rounded-2xl border border-[#4A4268] bg-[#1F1A38] px-4 py-3 transition-colors hover:bg-[#2A2342] focus-visible:outline-2 focus-visible:outline-[#FFC65C]"
+            >
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#FFC65C] text-lg font-bold text-[#15112A]" aria-hidden>
+                ৩
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-white">আপনার জেলার সেরা ৩ কী?</span>
+                <span className="block text-meta text-[#D9D4EA]">জায়গা, খাবার, উৎসব বেছে কার্ড বানান, শেয়ার করুন</span>
+              </span>
+              <span className="text-[#FFC65C]" aria-hidden>
+                →
+              </span>
+            </Link>
+          )}
         </div>
         {/* Desktop only: the drawn map (phones go straight to the real one). */}
         {data.pins.length > 0 && (
