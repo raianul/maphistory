@@ -64,7 +64,8 @@ export function ListActions({
     const file = new File([blob], `placeandpast-${district.slug}-${category ?? "list"}-${which}-${id}.png`, { type: blob.type || "image/png" });
     if (navigator.canShare?.({ files: [file] }) && window.matchMedia("(pointer: coarse)").matches) {
       try {
-        await navigator.share({ files: [file], title, text: `${text} ${url}` });
+        // Shared as a picture the card is already in the post: the caption sends people to the home page.
+        await navigator.share({ files: [file], title, text: `${text} ${siteUrl("/").replace(/\/$/, "")}` });
         setNote(null);
         return;
       } catch {
