@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { OnThisDay, PublicEvent, PublicEventCard } from "@/lib/events/public";
 import { EVIDENCE_BN, PHASE_PALETTE, SOURCE_TYPE_BN } from "@/lib/events/schema";
+import { CheckLabel } from "./CheckLabel";
 import { PlaceLink } from "./PlaceLink";
 import { SidePanel } from "./SidePanel";
 
@@ -265,6 +266,7 @@ function EventBody({ e, onTimeline }: { e: PublicEvent; onTimeline: (t: { event:
             {e.place_slug ? <PlacePart name={e.place_name} slug={e.place_slug} city={e.city} /> : where(e.place_name, e.city)}
           </p>
         )}
+        <CheckLabel check={e.check} className="mt-2" />
       </header>
       {/* Wide screens: the card is a popup on the map (PlaceMap); here, the steps to jump between. */}
       {/* Through STEP_REQUEST, so the map's popup also hears it (and reopens, even for the same step). */}

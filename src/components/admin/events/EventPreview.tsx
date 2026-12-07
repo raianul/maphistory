@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { EventSource, HistoricalEvent, TimelineStep, EventDate } from "@/lib/events/schema";
+import { storyCheck, type EventSource, type HistoricalEvent, type TimelineStep, type EventDate } from "@/lib/events/schema";
 import { adminFetch } from "@/lib/supabase-browser";
-import { dateBn, StatusBadge } from "./shared";
+import { CheckBadge, dateBn, StatusBadge } from "./shared";
 import { DatesPanel } from "./DatesPanel";
 import { TimelinePreview } from "./TimelinePreview";
 
@@ -14,7 +14,8 @@ const btn = "h-11 rounded-full px-5 text-meta font-semibold transition-colors di
 
 /**
  * /admin/events/[id]/preview: the event as visitors will see it (text and the timeline on the map),
- * with the two things an admin does next: publish it (which is the admin's verification), or edit.
+ * with the two things an admin does next: publish it as AI-checked (it never marks anything
+ * verified; only an admin's own tick on a source or step does), or edit.
  */
 export function EventPreview({ id }: { id: string }) {
   const [data, setData] = useState<Loaded | null>(null);
@@ -83,7 +84,10 @@ export function EventPreview({ id }: { id: string }) {
           </p>
           <h1 className="mt-1 text-display font-bold tracking-tight">{event.title}</h1>
         </div>
-        <StatusBadge status={event.status} />
+        <span className="flex shrink-0 flex-wrap gap-1">
+          <StatusBadge status={event.status} />
+          <CheckBadge level={storyCheck(event, sources, steps)} />
+        </span>
       </header>
 
       {/* What to do next */}
@@ -101,9 +105,9 @@ export function EventPreview({ id }: { id: string }) {
         ) : (
           <>
             <button type="button" disabled={busy || problems.length > 0} onClick={() => move("published")} className={`${btn} bg-accent text-on-accent hover:bg-accent-hover`}>
-              {busy ? "…" : "Verify and publish"}
+              {busy ? "…" : "Publish as AI-checked"}
             </button>
-            <span className="text-micro text-muted">Publishing means you have read and checked it.</span>
+            <span className="text-micro text-muted">Visitors see it labelled &ldquo;AI-checked&rdquo;. Only your own tick on each source and step makes it verified.</span>
           </>
         )}
         <Link href={`/admin/events/${id}`} className={`${btn} grid place-items-center bg-accent-soft text-accent hover:bg-accent-soft-hover ${published ? "" : "ms-auto"}`}>

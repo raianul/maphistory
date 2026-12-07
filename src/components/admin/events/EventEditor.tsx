@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import {
   DATE_PRECISIONS,
   EVENT_KINDS,
+  itemCheck,
+  storyCheck,
   SOURCE_TYPE_EN,
   SOURCE_TYPES,
   STATUS_EN,
@@ -20,7 +22,7 @@ import { adminFetch } from "@/lib/supabase-browser";
 import { DatesPanel } from "./DatesPanel";
 import { ImagePicker } from "./ImagePicker";
 import { MapPicker } from "./MapPicker";
-import { dateBn, StatusBadge } from "./shared";
+import { CheckBadge, dateBn, StatusBadge } from "./shared";
 import { ResearchPanel } from "./ResearchPanel";
 import { TimelinePanel } from "./TimelinePanel";
 
@@ -44,7 +46,7 @@ const MOVE_EN: Partial<Record<EventStatus, string>> = {
   draft: "Back to draft",
   research: "Send to research",
   review: "Send to review",
-  published: "Verify and publish",
+  published: "Publish as AI-checked",
   archived: "Archive",
 };
 
@@ -82,7 +84,10 @@ export function EventEditor({ id }: { id: string }) {
             {event.published_at && ` · First published ${new Date(event.published_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`}
           </p>
         </div>
-        <StatusBadge status={event.status} />
+        <span className="flex shrink-0 flex-wrap gap-1">
+          <StatusBadge status={event.status} />
+          <CheckBadge level={storyCheck(event, data.sources, data.steps)} />
+        </span>
       </header>
 
       <StatusPanel data={data} onChange={setData} />
@@ -133,7 +138,7 @@ function StatusPanel({ data, onChange }: { data: Loaded; onChange: (d: Loaded) =
     <section className={`${section} mt-5`} aria-label="Status">
       <h2 className="font-semibold">Status: {STATUS_EN[event.status]}</h2>
       <p className="mt-1 text-meta text-muted">
-        Visitors only see published events. Publishing means you have checked it: all sources and steps will be marked as verified. Unpublishing removes it right away.
+        Visitors only see published events. Publishing labels the story &ldquo;AI-checked&rdquo; for visitors and never marks a source or step verified. Only your own &ldquo;verified&rdquo; tick on a source or step does that; once every one is ticked, the story shows as verified. Unpublishing removes it right away.
       </p>
 
       {event.status !== "published" && (
@@ -439,7 +444,7 @@ function SourcesPanel({ data, onChange }: { data: Loaded; onChange: (d: Loaded) 
       {adding && <SourceForm eventId={data.event.id} onDone={(d) => (d && onChange(d), setAdding(false))} />}
       <ul className="mt-3 grid gap-2">
         {data.sources.map((s) => (
-          <SourceRow key={s.id} eventId={data.event.id} source={s} onChange={onChange} />
+          <SourceRow key={s.id} event={data.event} source={s} onChange={onChange} />
         ))}
         {!data.sources.length && !adding && <li className="text-meta text-muted">No sources yet.</li>}
       </ul>
@@ -447,7 +452,8 @@ function SourcesPanel({ data, onChange }: { data: Loaded; onChange: (d: Loaded) 
   );
 }
 
-function SourceRow({ eventId, source: s, onChange }: { eventId: string; source: EventSource; onChange: (d: Loaded) => void }) {
+function SourceRow({ event, source: s, onChange }: { event: HistoricalEvent; source: EventSource; onChange: (d: Loaded) => void }) {
+  const eventId = event.id;
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -480,9 +486,7 @@ function SourceRow({ eventId, source: s, onChange }: { eventId: string; source: 
         </div>
         <span className="flex shrink-0 flex-wrap gap-1">
           {s.origin === "ai_suggestion" && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-micro text-accent">AI-suggested</span>}
-          <span className={`rounded-full px-2 py-0.5 text-micro ${s.verified ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}>
-            {s.verified ? "✓ Verified" : "Not verified"}
-          </span>
+          <CheckBadge level={itemCheck(s, event)} />
         </span>
       </div>
       <div className="mt-2 flex gap-3 text-meta">

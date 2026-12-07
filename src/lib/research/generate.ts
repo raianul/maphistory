@@ -11,7 +11,7 @@
  *      gives coordinates.
  *   4. Saved as a draft event (recurring on that day): sources attached, steps linked to the
  *      sources their quotes were found in. Nothing is verified and nothing is published: the
- *      admin reviews and publishes (lib/events/publish.ts).
+ *      admin reviews and publishes it as AI-checked; only a person's own tick verifies.
  * Server-side only.
  */
 import { addDate, createEvent, getEvent, setPhases, addSource, addStep } from "../events/db";

@@ -1,4 +1,4 @@
-import { STATUS_EN, type EventStatus, type HistoricalEvent } from "@/lib/events/schema";
+import { CHECK_EN, STATUS_EN, type CheckLevel, type EventStatus, type HistoricalEvent } from "@/lib/events/schema";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -19,6 +19,26 @@ const STATUS_STYLE: Record<EventStatus, string> = {
   published: "bg-success-soft text-success",
   archived: "bg-hover text-muted",
 };
+
+const CHECK_STYLE: Record<CheckLevel, string> = {
+  unchecked: "bg-warning-soft text-warning",
+  ai_checked: "border border-dashed border-accent/50 text-accent",
+  verified: "bg-success-soft text-success",
+};
+const CHECK_TITLE: Record<CheckLevel, string> = {
+  unchecked: "Nobody has checked this yet",
+  ai_checked: "Published as AI-checked: the AI matched it against the sources, but no person has verified it",
+  verified: "A person opened the source and checked it",
+};
+
+/** How checked a source, step or story is (see storyCheck): only a person's own tick makes it "Verified". */
+export function CheckBadge({ level }: { level: CheckLevel }) {
+  return (
+    <span title={CHECK_TITLE[level]} className={`shrink-0 rounded-full px-2 py-0.5 text-micro ${CHECK_STYLE[level]}`}>
+      {CHECK_EN[level]}
+    </span>
+  );
+}
 
 export function StatusBadge({ status }: { status: EventStatus }) {
   return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-micro font-semibold ${STATUS_STYLE[status]}`}>{STATUS_EN[status]}</span>;

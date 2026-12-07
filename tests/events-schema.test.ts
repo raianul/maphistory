@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   canMove,
   EventFields,
+  itemCheck,
   onThisDay,
   PHASE_PALETTE,
   Phases,
   publishProblems,
   SourceFields,
   StepFields,
+  storyCheck,
   todayInDhaka,
   type EventSource,
   type HistoricalEvent,
@@ -88,6 +90,42 @@ describe("publishProblems", () => {
     expect(p).toContain("Summary is missing");
     expect(p).not.toContain("Full description is missing");
     expect(p).toContain("Main place is outside the current map area (Bangladesh)");
+  });
+});
+
+describe("AI-checked vs verified (AI transparency)", () => {
+  const draft = { published_at: null };
+  const published = { published_at: "2026-12-07T08:00:00Z" };
+  const yes = { verified: true };
+  const no = { verified: false };
+
+  it("a draft nobody has ticked is unchecked", () => {
+    expect(storyCheck(draft, [no], [no])).toBe("unchecked");
+    expect(itemCheck(no, draft)).toBe("unchecked");
+  });
+
+  it("publishing makes it AI-checked, not verified", () => {
+    expect(storyCheck(published, [no, no], [no])).toBe("ai_checked");
+    expect(itemCheck(no, published)).toBe("ai_checked");
+  });
+
+  it("stays AI-checked after unpublishing (it was published once)", () => {
+    expect(storyCheck({ published_at: "2026-12-01T00:00:00Z" }, [no], [])).toBe("ai_checked");
+  });
+
+  it("one unticked source or step keeps the whole story AI-checked", () => {
+    expect(storyCheck(published, [yes, no], [yes])).toBe("ai_checked");
+    expect(storyCheck(published, [yes], [yes, no])).toBe("ai_checked");
+  });
+
+  it("verified only when a person ticked every source and step", () => {
+    expect(storyCheck(published, [yes, yes], [yes])).toBe("verified");
+    expect(storyCheck(published, [yes], [])).toBe("verified");
+    expect(itemCheck(yes, published)).toBe("verified");
+  });
+
+  it("no sources is never verified", () => {
+    expect(storyCheck(published, [], [])).toBe("ai_checked");
   });
 });
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
+import { CheckLabel } from "@/components/CheckLabel";
 import { dayLabel, dayPath } from "@/lib/events/days";
 import { publicEvent } from "@/lib/events/public";
 import { SITE } from "@/lib/places";
@@ -92,6 +93,8 @@ export default async function EventPage({ params }: PageProps<"/event/[slug]">) 
           {e.city && e.city !== e.place_name ? `, ${e.city}` : ""}
         </p>
       )}
+
+      <CheckLabel check={e.check} className="mt-3" />
 
       <Link href={onMap} className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 font-semibold text-on-accent transition-colors hover:bg-accent-hover">
         ▶ মানচিত্রে {e.steps.length > 1 ? `ধাপে ধাপে দেখুন (${bn(e.steps.length)} ধাপ)` : "দেখুন"}
