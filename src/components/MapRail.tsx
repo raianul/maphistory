@@ -42,7 +42,7 @@ export function RailIcon({ d, className = "size-[22px]" }: { d: string; classNam
 export const railIcon = (id: RailItem | "home") => ICONS[id];
 
 /** Desktop: the rail on the left. Each item changes what the panel (and the map) shows. */
-export function MapRail({ active, onPick }: { active: RailItem; onPick: (id: RailItem) => void }) {
+export function MapRail({ active, onPick }: { active: RailItem | null; onPick: (id: RailItem) => void }) {
   const item = "flex w-[80px] flex-col items-center gap-1 rounded-2xl py-2 text-micro leading-tight transition-colors";
   return (
     <nav aria-label="মানচিত্রের বিভাগ" className="fixed inset-y-0 start-0 z-30 hidden w-[var(--rail-w)] flex-col items-center gap-1 border-e border-line bg-card py-4 md:flex">
