@@ -180,10 +180,28 @@ const PLACE_KIND_BY_SLUG: Record<string, MapKind> = {
   "gollamari-martyrs-memorial": "massacre",
   // A monument by the bridge, not a battlefield ("যুদ্ধ স্মৃতি" in মুক্তিযুদ্ধ স্মৃতিস্তম্ভ misleads).
   "samaddar-bridge-war-of-liberation-monument": "memorial",
+  // A killing field's memorial ("স্মৃতিসৌধ" alone would say memorial).
+  "shahid-sagar": "massacre",
 };
 
 /** Places whose history begins in 1971 but that are not war sites: kept off the /1971 map. */
 const NOT_WAR_PLACES = new Set(["khan-jahan-ali-bridge"]);
+
+/**
+ * 1971 memorials whose story begins in another year (the plan, the mill, the town before the war):
+ * on the /1971 map anyway.
+ */
+const WAR_PLACES_ANY_YEAR = new Set([
+  // জাতীয় স্মৃতিসৌধ, Savar: planned 1972, built 1979–82, for the martyrs of 1971.
+  "national-martyrs-monument",
+  // ৩০ গোডাউন বধ্যভূমি স্মৃতিস্তম্ভ, Barishal: a 1971 killing field (its story starts in 1947).
+  "30-godown-genocide-monument",
+  // শহীদ সাগর, Natore: the North Bengal Sugar Mill pond, the Gopalpur massacre of 5 May 1971.
+  "shahid-sagar",
+]);
+
+/** Whether a place whose history doesn't begin in 1971 is a 1971 memorial all the same. */
+export const isWarPlaceAnyYear = (slug: string): boolean => WAR_PLACES_ANY_YEAR.has(slug);
 
 /** Whether a 1971 place belongs on the /1971 map. */
 export function isWarPlace(slug: string): boolean {

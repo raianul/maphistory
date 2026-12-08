@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FLAGS } from "../src/lib/feature-list";
 import { EventFields } from "../src/lib/events/schema";
-import { clipStory, date1971, filterCounts, filterParam, guessEventKind, inFilter, monthCounts, parseFilter, parseMonth, isWarPlace, listSections, placeKind, visibleItems, type Item1971 } from "../src/lib/map1971";
+import { clipStory, date1971, filterCounts, filterParam, guessEventKind, inFilter, monthCounts, parseFilter, parseMonth, isWarPlace, isWarPlaceAnyYear, listSections, placeKind, visibleItems, type Item1971 } from "../src/lib/map1971";
 import { toImportRow, toImportRows } from "../src/lib/map1971-import";
 
 const item = (id: string, kind: Item1971["kind"], month: number | null): Item1971 => ({
@@ -236,5 +236,17 @@ describe("listSections", () => {
   it("has no empty sections", () => {
     expect(listSections([])).toEqual([]);
     expect(listSections([item("a", "battle", 4)]).map((x) => x.id)).toEqual(["m4"]);
+  });
+});
+
+describe("1971 memorials from other years", () => {
+  it("keeps জাতীয় স্মৃতিসৌধ, ৩০ গোডাউন and শহীদ সাগর on the map", () => {
+    expect(isWarPlaceAnyYear("national-martyrs-monument")).toBe(true);
+    expect(isWarPlaceAnyYear("30-godown-genocide-monument")).toBe(true);
+    expect(isWarPlaceAnyYear("shahid-sagar")).toBe(true);
+    expect(isWarPlaceAnyYear("lalbagh-fort")).toBe(false);
+    expect(placeKind("national-martyrs-monument", "জাতীয় স্মৃতিসৌধ")).toBe("memorial");
+    expect(placeKind("30-godown-genocide-monument", "৩০ গোডাউন বধ্যভূমি স্মৃতিস্তম্ভ")).toBe("massacre");
+    expect(placeKind("shahid-sagar", "শহীদ সাগর")).toBe("massacre");
   });
 });
