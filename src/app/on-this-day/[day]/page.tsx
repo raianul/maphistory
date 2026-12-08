@@ -8,6 +8,8 @@ import { dayLabel, dayPath, eventPath, nearDays, parseDay } from "@/lib/events/d
 import { eventsOnDay } from "@/lib/events/public";
 import { todayInDhaka } from "@/lib/events/schema";
 import { SITE } from "@/lib/places";
+import { featureOn } from "@/lib/features";
+import { has1971, Map1971DayLink } from "@/components/Map1971Link";
 
 /*
  * One day of the year: /on-this-day/12-14. What happened in Bangladesh on that date, year by year,
@@ -51,7 +53,7 @@ export async function generateMetadata({ params }: PageProps<"/on-this-day/[day]
 
 export default async function DayPage({ params }: PageProps<"/on-this-day/[day]">) {
   const { day } = await params;
-  const r = await load(day);
+  const [r, map1971] = await Promise.all([load(day), featureOn("map1971")]);
   if (!r) notFound();
   const label = dayLabel(day);
   const { prev, next } = nearDays(day);
@@ -93,6 +95,8 @@ export default async function DayPage({ params }: PageProps<"/on-this-day/[day]"
           ))}
         </ol>
       )}
+
+      {map1971 && has1971(r.events) && <Map1971DayLink month={Number(r.shown.slice(0, 2))} className="mt-6" />}
 
       <nav aria-label="অন্য দিন" className="mt-8 flex justify-between gap-3 text-meta font-semibold">
         <Link href={dayPath(prev)} className="text-accent hover:underline">

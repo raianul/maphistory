@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import type { OnThisDay, PublicEvent, PublicEventCard } from "@/lib/events/public";
 import { EVIDENCE_BN, PHASE_PALETTE, SOURCE_TYPE_BN } from "@/lib/events/schema";
 import { CheckLabel } from "./CheckLabel";
+import { useFeature } from "./Features";
+import { has1971, Map1971DayLink } from "./Map1971Link";
 import { PlaceLink } from "./PlaceLink";
 import { SidePanel } from "./SidePanel";
 
@@ -63,6 +65,7 @@ export function OnThisDayPanel({
   /** The listed day's events, for their pins on the map (empty while loading or on error). */
   onDay?: (events: PublicEventCard[]) => void;
 }) {
+  const map1971 = useFeature("map1971");
   const [date, setDate] = useState<string | null>(null); // null = today (the server decides, Bangladesh time)
   const [day, setDay] = useState<{ key: string; data?: OnThisDay; error?: string } | null>(null);
   const key = date ?? "today";
@@ -135,6 +138,7 @@ export function OnThisDayPanel({
                   ))}
                 </ul>
               )}
+              {map1971 && has1971(current.data.events) && <Map1971DayLink month={Number(current.data.shown.slice(0, 2))} className="mt-4" />}
             </>
           )}
         </div>

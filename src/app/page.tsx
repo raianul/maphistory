@@ -8,6 +8,7 @@ import { tripPath } from "@/lib/bd-areas";
 import { dayLabel, dayPath } from "@/lib/events/days";
 import type { PublicEventCard } from "@/lib/events/public";
 import { featureOn } from "@/lib/features";
+import { Map1971Banner } from "@/components/Map1971Link";
 import { homeData, type HomeData } from "@/lib/home-data";
 import { buliData } from "@/lib/jela/buli-data";
 import { shownSections, type HomeSectionId } from "@/lib/home-page";
@@ -64,8 +65,8 @@ const card = "rounded-2xl border border-line bg-card";
 const eventUrl = (e: PublicEventCard) => `${MAP_PATH}?event=${encodeURIComponent(e.slug)}${e.md ? `&on=${e.md}` : ""}${e.step ? `&step=${e.step}` : ""}`;
 
 export default async function Home() {
-  const [data, birthday, trip, jela, map] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip"), featureOn("jela"), featureOn("map")]);
-  if (data.settings.mode !== "map" && jela) return <BuliHome data={data} buli={await buliData()} mapOn={map} />;
+  const [data, birthday, trip, jela, map, map1971] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip"), featureOn("jela"), featureOn("map"), featureOn("map1971")]);
+  if (data.settings.mode !== "map" && jela) return <BuliHome data={data} buli={await buliData()} mapOn={map} map1971={map1971} />;
   const shown = shownSections(data.settings).filter((s) => s !== "trips" || trip);
   // With videos to show, the follow box joins their row as the last card.
   const withFollow = shown.includes("follow") && shown.includes("video") && data.videos.length > 0;
@@ -74,6 +75,11 @@ export default async function Home() {
     <div className={`home-page ${serif.variable} bg-paper`}>
       <HomeHeader />
       <Hero data={data} jela={jela} />
+      {map1971 && (
+        <div className="mx-auto max-w-6xl px-4 pt-6 md:px-8 md:pt-10">
+          <Map1971Banner />
+        </div>
+      )}
       <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-8 md:grid md:grid-flow-dense md:grid-cols-2 md:items-start md:gap-x-6 md:gap-y-12 md:px-8 md:py-14 lg:grid-cols-3">
         {sections.map((id) => (
           <Section key={id} id={id} data={data} birthday={birthday} withFollow={withFollow} />

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BuliMap } from "@/components/jela/BuliMap";
+import { Map1971Banner } from "@/components/Map1971Link";
 import { FacebookIcon, YoutubeIcon } from "@/components/SocialLinks";
 import { dayPath } from "@/lib/events/days";
 import { serifBn } from "@/lib/fonts";
@@ -32,7 +33,7 @@ function pickBubbles(ds: BuliDistrict[]): { slug: string; word: string }[] {
  * three steps, the leading districts, the map's opening date, the videos and the footer.
  * The map home page stays as it was (the "মানচিত্র" choice).
  */
-export function BuliHome({ data, buli, mapOn }: { data: HomeData; buli: BuliData; mapOn: boolean }) {
+export function BuliHome({ data, buli, mapOn, map1971 = false }: { data: HomeData; buli: BuliData; mapOn: boolean; map1971?: boolean }) {
   const open = buli.districts.filter((d) => d.open);
   // The sample card: the open district with the most cards (Dhaka at launch), its top 3 words.
   const sample = [...open].sort((a, b) => b.cards - a.cards || b.words.length - a.words.length).find((d) => d.words.length >= 3) ?? null;
@@ -85,6 +86,13 @@ export function BuliHome({ data, buli, mapOn }: { data: HomeData; buli: BuliData
           <HeroMap buli={buli} className="hidden md:flex md:max-w-[460px] md:flex-[1_1_380px]" />
         </section>
       </div>
+
+      {/* The 1971 map (switch on): right under the hero. */}
+      {map1971 && (
+        <div className="mx-auto max-w-[1200px] px-5 pt-6 md:px-8 md:pt-10">
+          <Map1971Banner />
+        </div>
+      )}
 
       <div className="mx-auto grid max-w-[1200px] gap-6 px-5 pt-7 pb-2 md:grid-cols-[repeat(auto-fit,minmax(300px,1fr))] md:px-8 md:pt-14">
         {sample && (
