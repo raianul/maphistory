@@ -14,7 +14,7 @@ import { db } from "./db";
 import { EVENTS_CACHE_TAG } from "./events/cache";
 import type { ExtraPinT, MapKind } from "./events/schema";
 import { periodStart } from "./format";
-import { clipStory, date1971, guessEventKind, isWarPlace, placeKind, type Item1971 } from "./map1971";
+import { clipStory, date1971, guessEventKind, isWarPlace, isWarPlaceAnyYear, placeKind, type Item1971 } from "./map1971";
 import { toImportRows } from "./map1971-import";
 import { getPlaces } from "./places";
 import { inRegion } from "./region";
@@ -119,7 +119,7 @@ async function placeItems(): Promise<Item1971[]> {
   for (const r of (data ?? []) as unknown as Row[]) {
     // The same rule as the time map: the year its history begins.
     const y = r.y0 !== null && /^-?\d+$/.test(r.y0) ? Number(r.y0) : periodStart({ period: r.p0 ?? undefined } as Parameters<typeof periodStart>[0]);
-    if (y !== YEAR || !inRegion(r.lat, r.lng) || !isWarPlace(r.slug)) continue;
+    if ((y !== YEAR && !isWarPlaceAnyYear(r.slug)) || !inRegion(r.lat, r.lng) || !isWarPlace(r.slug)) continue;
     const name = r.label?.trim() || r.name_bn;
     items.push({
       id: `p:${r.slug}`,
