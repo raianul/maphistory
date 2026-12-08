@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ExploreData } from "@/lib/home-data";
 import type { PublicEventCard } from "@/lib/events/public";
 import { FACEBOOK_URL, YOUTUBE_URL } from "@/lib/links";
+import { useFeature } from "./Features";
 import { LogoBadge } from "./Logo";
 import { dayBn } from "./OnThisDayPanel";
 import { SidePanel } from "./SidePanel";
@@ -44,6 +46,9 @@ export const railIcon = (id: RailItem | "home") => ICONS[id];
 /** Desktop: the rail on the left. Each item changes what the panel (and the map) shows. */
 export function MapRail({ active, onPick }: { active: RailItem | null; onPick: (id: RailItem) => void }) {
   const item = "flex w-[80px] flex-col items-center gap-1 rounded-2xl py-2 text-micro leading-tight transition-colors";
+  // মুক্তিযুদ্ধের মানচিত্র (/1971): its own page, shown with the map1971 switch on.
+  const map1971 = useFeature("map1971");
+  const on1971 = usePathname() === "/1971";
   return (
     <nav aria-label="মানচিত্রের বিভাগ" className="fixed inset-y-0 start-0 z-30 hidden w-[var(--rail-w)] flex-col items-center gap-1 border-e border-line bg-card py-4 md:flex">
       <Link href="/" aria-label="Place & Past: হোম পেজ" title="হোম পেজ" className="mb-3 rounded-full focus-visible:outline-2 focus-visible:outline-accent">
@@ -60,6 +65,14 @@ export function MapRail({ active, onPick }: { active: RailItem | null; onPick: (
           </button>
         );
       })}
+      {map1971 && (
+        <Link href="/1971" aria-current={on1971 ? "page" : undefined} className={`${item} ${on1971 ? "font-semibold text-[#8f2638]" : "text-ink-2 hover:text-ink"}`}>
+          <span className={`grid h-8 w-14 place-items-center rounded-full font-bold transition-colors ${on1971 ? "bg-[#fbe9ec]" : ""}`} aria-hidden>
+            <span className="text-[15px] leading-none text-[#8f2638]">৭১</span>
+          </span>
+          মুক্তিযুদ্ধ
+        </Link>
+      )}
       <Link href="/" className={`${item} mt-auto text-ink-2 hover:text-ink`}>
         <span className="grid h-8 w-14 place-items-center rounded-full">
           <RailIcon d={ICONS.home} />
