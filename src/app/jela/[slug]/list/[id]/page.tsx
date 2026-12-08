@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { FollowPage } from "@/components/jela/FollowPage";
 import { LikeButton } from "@/components/jela/LikeButton";
 import { ListCard } from "@/components/jela/ListCard";
 import { TurnstileProvider } from "@/components/jela/Turnstile";
 import { firstPicks, ListBody, listTitle, TeamBadge } from "@/components/jela/ListBits";
-import { FacebookIcon, YoutubeIcon } from "@/components/SocialLinks";
 import { getDistrict } from "@/lib/bd-areas";
 import { featureOn } from "@/lib/features";
 import { getList } from "@/lib/jela/db";
 import { likesOf, monthBest } from "@/lib/jela/rank";
 import { pageVisitor } from "@/lib/jela/request";
 import { builderPath, cardPath, filledCategories, isCategory, isListId, jelaPath, listPath, possessive, topTitle, type JelaCategory, type JelaItems } from "@/lib/jela/shared";
-import { FACEBOOK_URL, YOUTUBE_URL } from "@/lib/links";
 import { SITE } from "@/lib/places";
 
 // Its maker sees edit and delete (from their cookie): rendered per request.
@@ -118,19 +117,7 @@ export default async function JelaListPage({ params, searchParams }: PageProps<"
         </TurnstileProvider>
       </ListCard>
 
-      {fresh && (
-        <section className="mt-6 rounded-2xl border border-line bg-card p-4 text-center">
-          <p className="font-semibold">{of} নতুন গল্প পেতে Place &amp; Past ফলো করুন</p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <a href={FACEBOOK_URL} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-2 rounded-full bg-[#1877F2] font-semibold text-white">
-              <FacebookIcon /> ফেসবুক
-            </a>
-            <a href={YOUTUBE_URL} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-2 rounded-full bg-[#c4302b] font-semibold text-white">
-              <YoutubeIcon /> ইউটিউব
-            </a>
-          </div>
-        </section>
-      )}
+      {mine && <FollowPage district={d.slug} />}
 
       <section aria-label="তালিকা" className="mt-6">
         <ListBody items={list.items} />
