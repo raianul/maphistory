@@ -4,7 +4,8 @@
  * Read through Next's server cache (cleared at once by any event change). Server-side only.
  *
  * On a developer's computer only, MAP1971_FIXTURE=<path to all-events.json> also shows the drafts
- * of that file (never read in production), so the page can be checked before anything is imported.
+ * of that file (never on Vercel: the variable is ignored there), so the page can be checked before
+ * anything is imported.
  */
 import { readFileSync } from "node:fs";
 import { unstable_cache } from "next/cache";
@@ -172,10 +173,13 @@ async function load(): Promise<Item1971[]> {
 
 const cached = unstable_cache(load, ["map-1971-v1"], { tags: [EVENTS_CACHE_TAG], revalidate: 600 });
 
-/** The developer's preview: the file's drafts (never in production). */
+/** Whether the developer's preview is on (it also opens the page with the switch off). Never on Vercel. */
+export const map1971Preview = () => !!process.env.MAP1971_FIXTURE && !process.env.VERCEL;
+
+/** The developer's preview: the file's drafts. */
 function fixtureItems(): Item1971[] {
   const path = process.env.MAP1971_FIXTURE;
-  if (!path || process.env.NODE_ENV === "production") return [];
+  if (!path || !map1971Preview()) return [];
   return toImportRows(JSON.parse(readFileSync(path, "utf8")))
     .map(({ event, sources }) =>
       eventItem(
@@ -206,6 +210,3 @@ export async function map1971Items(): Promise<Item1971[]> {
   const preview = fixtureItems().filter((f) => !live.some((i) => i.id === f.id));
   return preview.length ? [...live, ...preview].sort((a, b) => a.order - b.order) : live;
 }
-
-/** Whether the developer's preview is on (it also opens the page with the switch off). */
-export const map1971Preview = () => !!process.env.MAP1971_FIXTURE && process.env.NODE_ENV === "development";

@@ -139,7 +139,9 @@ export function Map1971({ items, initialFilter, initialMonth }: { items: Item197
     const it = items.find((i) => i.id === id);
     track("map1971_marker", { slug: it?.slug, kind: it?.kind ?? "none", source: from });
     if (from === "list") {
-      if (it) mapRef.current?.easeTo({ center: [it.lng, it.lat], zoom: Math.max(mapRef.current.getZoom(), 7.5), duration: 600 });
+      // Above the card, which covers the lower part of the map.
+      const h = box.current?.clientHeight ?? 0;
+      if (it) mapRef.current?.easeTo({ center: [it.lng, it.lat], zoom: Math.max(mapRef.current.getZoom(), 7.5), offset: [0, -h * 0.3], duration: 600 });
       box.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     setTimeout(() => cardRef.current?.focus({ preventScroll: true }), 50);
@@ -232,7 +234,7 @@ export function Map1971({ items, initialFilter, initialMonth }: { items: Item197
             ref={cardRef}
             tabIndex={-1}
             aria-label={story.title}
-            className="absolute inset-x-2 bottom-2 max-h-[78%] overflow-y-auto rounded-card bg-card p-4 shadow-float outline-none md:inset-x-auto md:right-3 md:bottom-3 md:w-[380px]"
+            className="absolute inset-x-2 bottom-2 z-10 max-h-[60%] overflow-y-auto rounded-card bg-card p-4 shadow-float outline-none md:inset-x-auto md:right-3 md:bottom-3 md:w-[380px]"
           >
             <button type="button" onClick={() => setSelected(null)} aria-label="বন্ধ করুন" className="absolute top-2 right-2 grid size-9 place-items-center rounded-full text-lead text-muted hover:bg-hover">
               ×
