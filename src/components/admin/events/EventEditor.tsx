@@ -7,6 +7,9 @@ import {
   DATE_PRECISIONS,
   EVENT_KINDS,
   itemCheck,
+  MAP_KIND_EN,
+  MAP_KINDS,
+  type MapKind,
   storyCheck,
   SOURCE_TYPE_EN,
   SOURCE_TYPES,
@@ -243,6 +246,8 @@ function BasicsForm({ event, onSaved }: { event: HistoricalEvent; onSaved: (d: L
       cover_image: f.cover_image ?? null,
       kind: f.kind ?? "event",
       wikidata_id: f.wikidata_id ?? "",
+      // Only once the map_1971 migration has run (the column comes back with the event).
+      ...("map_kind" in event ? { map_kind: f.map_kind ?? null } : {}),
     };
     const r = await adminFetch(`/api/admin/events/${event.id}`, { method: "PUT", body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
@@ -299,6 +304,25 @@ function BasicsForm({ event, onSaved }: { event: HistoricalEvent; onSaved: (d: L
           <FieldError message={issueFor("wikidata_id")} />
         </label>
       </div>
+
+      {"map_kind" in event && (
+        <label className={label}>
+          1971 map kind (optional)
+          <select value={f.map_kind ?? ""} onChange={(e) => set("map_kind", (e.target.value || null) as MapKind | null)} className={field}>
+            <option value="">— Not on the 1971 map filters —</option>
+            {MAP_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {MAP_KIND_EN[k]}
+              </option>
+            ))}
+          </select>
+          <span className="text-micro font-normal text-muted">
+            The /1971 map&rsquo;s marker colour and filter chip. Empty: guessed from the title.
+            {f.extra_pins?.length ? ` Extra markers: ${f.extra_pins.map((p) => p.name).join(", ")}.` : ""}
+          </span>
+          <FieldError message={issueFor("map_kind")} />
+        </label>
+      )}
 
       <label className={label}>
         Short summary (shown in lists, up to 600 characters)

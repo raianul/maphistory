@@ -123,6 +123,30 @@ export const WikidataId = z
   .optional()
   .or(z.literal("").transform(() => null));
 
+/**
+ * What kind of 1971 event a story is, for the /1971 map (filter chips and marker colours).
+ * Null: not a 1971 map event, or not set yet.
+ */
+export const MAP_KINDS = ["battle", "resistance", "massacre", "birsreshtho", "liberation", "turning", "memorial"] as const;
+export type MapKind = (typeof MAP_KINDS)[number];
+export const MAP_KIND_EN: Record<MapKind, string> = {
+  battle: "Battle",
+  resistance: "Guerrilla / armed resistance",
+  massacre: "Massacre / killing",
+  birsreshtho: "Bir Sreshtho",
+  liberation: "Liberation of a town",
+  turning: "Turning point",
+  memorial: "Memorial",
+};
+
+/** More markers for one event on the /1971 map (an operation in several places). */
+export const ExtraPin = z.object({
+  name: z.string().trim().min(1).max(200),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+export type ExtraPinT = z.infer<typeof ExtraPin>;
+
 /** The editable fields of an event (everything except status, which has its own route). */
 export const EventFields = z
   .object({
@@ -156,6 +180,9 @@ export const EventFields = z
     cover_image: CoverImage.nullable().optional(),
     kind: z.enum(EVENT_KINDS).default("event"),
     wikidata_id: WikidataId,
+    /** Optional so an edit sent without them (or before the map_1971 migration) leaves them alone. */
+    map_kind: z.enum(MAP_KINDS).nullable().optional(),
+    extra_pins: z.array(ExtraPin).max(20).nullable().optional(),
   })
   .superRefine((e, ctx) => {
     const has = (v: unknown) => v !== null && v !== undefined;

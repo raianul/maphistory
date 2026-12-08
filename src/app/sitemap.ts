@@ -21,12 +21,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const curated = getPlaces().filter((p) => p.status === "published");
   const curatedSlugs = new Set(getPlaces().map((p) => p.slug));
   const stories = (await listPlacePages().catch(() => [])).filter((s) => s.show_on_map && !curatedSlugs.has(s.slug));
-  const [collections, events, trips, jela, map] = await Promise.all([publishedCollections().catch(() => []), eventPages().catch(() => []), judgedDistricts().catch(() => []), featureOn("jela"), featureOn("map")]);
+  const [collections, events, trips, jela, map, map1971] = await Promise.all([publishedCollections().catch(() => []), eventPages().catch(() => []), judgedDistricts().catch(() => []), featureOn("jela"), featureOn("map"), featureOn("map1971")]);
   const days = [...new Set(events.flatMap((e) => e.days))].sort();
   const newest = stories.reduce((max, s) => (s.updated_at > max ? s.updated_at : max), "");
   return [
     { url: SITE.url, ...(newest ? { lastModified: new Date(newest) } : {}), changeFrequency: "daily", priority: 1 },
     ...(map ? [{ url: `${SITE.url}/map`, changeFrequency: "daily" as const, priority: 0.9 }] : []),
+    ...(map1971 ? [{ url: `${SITE.url}/1971`, changeFrequency: "daily" as const, priority: 0.9 }] : []),
     { url: `${SITE.url}/about`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE.url}/privacy`, changeFrequency: "yearly", priority: 0.2 },
     ...DIVISIONS.map((d) => ({ url: `${SITE.url}${areaPath("division", d.slug)}`, changeFrequency: "weekly" as const, priority: 0.8 })),
