@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FLAGS } from "../src/lib/feature-list";
 import { EventFields } from "../src/lib/events/schema";
-import { clipStory, date1971, filterCounts, filterParam, guessEventKind, inFilter, monthCounts, parseFilter, parseMonth, isWarPlace, placeKind, visibleItems, type Item1971 } from "../src/lib/map1971";
+import { clipStory, date1971, filterCounts, filterParam, guessEventKind, inFilter, monthCounts, parseFilter, parseMonth, isWarPlace, listSections, placeKind, visibleItems, type Item1971 } from "../src/lib/map1971";
 import { toImportRow, toImportRows } from "../src/lib/map1971-import";
 
 const item = (id: string, kind: Item1971["kind"], month: number | null): Item1971 => ({
@@ -217,5 +217,24 @@ describe("/1971 import mapping", () => {
     const rows = toImportRows(JSON.parse(readFileSync(file, "utf8")));
     expect(rows.length).toBeGreaterThanOrEqual(49);
     expect(rows.every((r) => r.event.status === "draft" && r.event.ai_assisted && r.event.map_kind)).toBe(true);
+  });
+});
+
+describe("listSections", () => {
+  it("puts dated events first, by month and date, and the places last under স্মৃতিস্থান", () => {
+    const dec16 = { ...item("victory", "turning", 12), order: 1216 };
+    const dec3 = { ...item("dec3", "battle", 12), order: 1203 };
+    const mar = item("searchlight", "massacre", 3);
+    const place = item("chourangi", "battle", null);
+    const undated = { ...item("nodate", "battle", null), type: "event" as const };
+    const s = listSections([place, dec16, undated, mar, dec3]);
+    expect(s.map((x) => x.title)).toEqual(["মার্চ", "ডিসেম্বর", "স্মৃতিস্থান", "তারিখ জানা নেই"]);
+    expect(s[1].items.map((i) => i.id)).toEqual(["dec3", "victory"]);
+    expect(s[2].items.map((i) => i.id)).toEqual(["chourangi"]);
+  });
+
+  it("has no empty sections", () => {
+    expect(listSections([])).toEqual([]);
+    expect(listSections([item("a", "battle", 4)]).map((x) => x.id)).toEqual(["m4"]);
   });
 });

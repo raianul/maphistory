@@ -113,6 +113,20 @@
 :root:has(.home-page) {
   --header-h: 0px;
 }
+/* /1971 on a wide screen: /map's frame (its rail, the map, the panel docked on the right), with no
+   site header or footer. Phones keep the plain page under the site header. */
+@media (min-width: 768px) {
+  :root:has(.map-1971) {
+    --header-h: 0px;
+    --rail-w: 96px;
+    --panel-w: 440px;
+    --panel-shadow: -1px 0 0 var(--line);
+  }
+  :root:has(.map-1971) .site-header,
+  :root:has(.map-1971) .site-footer {
+    display: none;
+  }
+}
 :root:has(.home-page) .site-header,
 :root:has(.home-page) .site-footer {
   display: none;
