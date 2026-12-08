@@ -113,6 +113,12 @@
 :root:has(.home-page) {
   --header-h: 0px;
 }
+/* /1971 on a wide screen: the panel and the map fill the window under the header; no footer. */
+@media (min-width: 1024px) {
+  :root:has(.map-1971) .site-footer {
+    display: none;
+  }
+}
 :root:has(.home-page) .site-header,
 :root:has(.home-page) .site-footer {
   display: none;

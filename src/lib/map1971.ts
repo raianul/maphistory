@@ -98,6 +98,31 @@ export function monthCounts(items: Item1971[], f: FilterId): Record<number, numb
   return counts;
 }
 
+// ── The list ────────────────────────────────────────────────────────────────────────────
+
+/** One heading of the list and its stories. */
+export type ListSection = { id: string; title: string; items: Item1971[] };
+
+/**
+ * The list beside (or under) the map: the dated events by date, one section per month (মার্চ …
+ * ডিসেম্বর), then the places with no date (স্মৃতিস্থান) and any event whose month is unknown.
+ */
+export function listSections(items: Item1971[]): ListSection[] {
+  const dated = items.filter((i) => i.month !== null).sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, "bn"));
+  const sections: ListSection[] = [];
+  for (const i of dated) {
+    const id = `m${i.month}`;
+    const last = sections.at(-1);
+    if (last?.id === id) last.items.push(i);
+    else sections.push({ id, title: MONTHS_BN[i.month! - 1], items: [i] });
+  }
+  const places = items.filter((i) => i.month === null && i.type === "place");
+  if (places.length) sections.push({ id: "places", title: "স্মৃতিস্থান", items: places });
+  const undated = items.filter((i) => i.month === null && i.type === "event");
+  if (undated.length) sections.push({ id: "undated", title: "তারিখ জানা নেই", items: undated });
+  return sections;
+}
+
 // ── Colours ─────────────────────────────────────────────────────────────────────────────
 
 /** Marker colours (white ring around each; all ≥ 3:1 against the light base map). */

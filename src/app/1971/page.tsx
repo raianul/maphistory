@@ -28,11 +28,12 @@ export default async function Map1971Page({ searchParams }: PageProps<"/1971">) 
   const sp = await searchParams;
   const items = await map1971Items();
   return (
-    <div className={`${serifBn.variable} mx-auto w-full max-w-3xl px-3 pt-4 pb-8 md:px-4 md:pt-8`}>
-      <p className="text-meta font-semibold text-[#8f2638]">মুক্তিযুদ্ধ ১৯৭১</p>
-      <h1 className="mt-0.5 font-[family-name:var(--font-serif-bn)] text-[1.6rem] leading-snug font-extrabold md:text-4xl">মুক্তিযুদ্ধের মানচিত্র</h1>
-      <p className="mt-1 text-meta text-muted">২৫ মার্চ থেকে ১৬ ডিসেম্বর: কোথায় কী ঘটেছিল। চিহ্নে চাপ দিন, গল্প পড়ুন।</p>
-      <Map1971 items={items} initialFilter={parseFilter(sp.f)} initialMonth={parseMonth(sp.m)} />
+    <div className={`${serifBn.variable} map-1971`}>
+      <Map1971 items={items} initialFilter={parseFilter(sp.f)} initialMonth={parseMonth(sp.m)}>
+        <p className="text-meta font-semibold text-[#8f2638]">মুক্তিযুদ্ধ ১৯৭১</p>
+        <h1 className="mt-0.5 font-[family-name:var(--font-serif-bn)] text-[1.6rem] leading-snug font-extrabold md:text-4xl lg:text-[1.6rem]">মুক্তিযুদ্ধের মানচিত্র</h1>
+        <p className="mt-1 text-meta text-muted">২৫ মার্চ থেকে ১৬ ডিসেম্বর: কোথায় কী ঘটেছিল। চিহ্নে চাপ দিন, গল্প পড়ুন।</p>
+      </Map1971>
     </div>
   );
 }
