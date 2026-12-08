@@ -153,7 +153,17 @@ const PLACE_KIND_BY_SLUG: Record<string, MapKind> = {
   "jagrata-chourangi": "battle",
   // Built on the Gollamari killing field.
   "gollamari-martyrs-memorial": "massacre",
+  // A monument by the bridge, not a battlefield ("যুদ্ধ স্মৃতি" in মুক্তিযুদ্ধ স্মৃতিস্তম্ভ misleads).
+  "samaddar-bridge-war-of-liberation-monument": "memorial",
 };
+
+/** Places whose history begins in 1971 but that are not war sites: kept off the /1971 map. */
+const NOT_WAR_PLACES = new Set(["khan-jahan-ali-bridge"]);
+
+/** Whether a 1971 place belongs on the /1971 map. */
+export function isWarPlace(slug: string): boolean {
+  return !NOT_WAR_PLACES.has(slug);
+}
 
 /**
  * A 1971 place's kind, from its name and what it is: killing fields → massacre, battlefields →

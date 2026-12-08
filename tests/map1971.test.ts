@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FLAGS } from "../src/lib/feature-list";
 import { EventFields } from "../src/lib/events/schema";
-import { clipStory, date1971, filterCounts, filterParam, guessEventKind, inFilter, monthCounts, parseFilter, parseMonth, placeKind, visibleItems, type Item1971 } from "../src/lib/map1971";
+import { clipStory, date1971, filterCounts, filterParam, guessEventKind, inFilter, monthCounts, parseFilter, parseMonth, isWarPlace, placeKind, visibleItems, type Item1971 } from "../src/lib/map1971";
 import { toImportRow, toImportRows } from "../src/lib/map1971-import";
 
 const item = (id: string, kind: Item1971["kind"], month: number | null): Item1971 => ({
@@ -106,6 +106,12 @@ describe("/1971 kinds", () => {
     expect(placeKind("jagrata-chourangi", "জাগ্রত চৌরঙ্গী", "ভাস্কর্য")).toBe("battle");
     expect(placeKind("gollamari-martyrs-memorial", "গল্লামারী শহীদ স্মৃতিসৌধ")).toBe("massacre");
     expect(placeKind("mujibnagar-complex-and-memorial", "মুজিবনগর স্মৃতিসৌধ")).toBe("memorial");
+    expect(placeKind("samaddar-bridge-war-of-liberation-monument", "সমদ্দার সেতু মুক্তিযুদ্ধ স্মৃতিস্তম্ভ", "স্মৃতিস্তম্ভ")).toBe("memorial");
+  });
+
+  it("keeps 1971 places that are not war sites off the map", () => {
+    expect(isWarPlace("khan-jahan-ali-bridge")).toBe(false);
+    expect(isWarPlace("jalladkhana-killing-field")).toBe(true);
   });
 
   it("writes the date in Bangla, or the event's own label", () => {
