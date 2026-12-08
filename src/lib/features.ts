@@ -1,18 +1,19 @@
 /**
  * Which features are on (Admin → Settings), read through Next's server cache and dropped at once
  * when the admin flips a switch. A missing table (migration not run) or an unreachable database
- * means everything is on: a switch can only take something away. Server-side only.
+ * means the defaults: everything on except a feature marked defaultOn: false (feature-list.ts).
+ * Server-side only.
  */
 import { revalidateTag, unstable_cache } from "next/cache";
 import { db } from "./db";
-import { ALL_ON, isFeatureKey, type FeatureFlags, type FeatureKey } from "./feature-list";
+import { DEFAULT_FLAGS, isFeatureKey, type FeatureFlags, type FeatureKey } from "./feature-list";
 
 export const FEATURES_CACHE_TAG = "site-features";
 const TABLE = "site_features";
 const missing = (code?: string) => code === "42P01" || code === "PGRST205";
 
 async function load(): Promise<FeatureFlags> {
-  const flags = { ...ALL_ON };
+  const flags = { ...DEFAULT_FLAGS };
   const { data, error } = await db().from(TABLE).select("key, enabled");
   if (error) {
     if (!missing(error.code)) console.error("features:", error.message);
@@ -30,7 +31,7 @@ export async function getFeatures(): Promise<FeatureFlags> {
     return await cached();
   } catch (e) {
     console.error("features:", (e as Error).message);
-    return { ...ALL_ON };
+    return { ...DEFAULT_FLAGS };
   }
 }
 
@@ -48,7 +49,7 @@ export async function setFeature(key: FeatureKey, enabled: boolean, by?: string)
 
 /** The switches with who changed them last, for the admin. Reads the database, not the cache. */
 export async function listFeatureRows(): Promise<{ flags: FeatureFlags; rows: Record<string, { updated_at: string; updated_by: string | null }>; ready: boolean }> {
-  const flags = { ...ALL_ON };
+  const flags = { ...DEFAULT_FLAGS };
   const rows: Record<string, { updated_at: string; updated_by: string | null }> = {};
   const { data, error } = await db().from(TABLE).select("key, enabled, updated_at, updated_by");
   if (error) {

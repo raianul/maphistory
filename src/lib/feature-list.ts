@@ -23,14 +23,25 @@ export const FEATURES = {
     description:
       "/jela: visitors make their own top-3 list for their district from our places and the AI-prepared suggestions, and share it as a card. Own words and nicknames are checked by Gemini on save (no web search). Off: the pages and the saving are closed.",
   },
-} as const satisfies Record<string, { label: string; description: string }>;
+  map1971: {
+    label: "মুক্তিযুদ্ধের মানচিত্র (/1971)",
+    description:
+      "/1971: the Liberation War map (published 1971 events and the 1971 places), with filters for battles, massacres, Bir Sreshtho and liberation days. Separate from the full map's switch. Off until switched on (planned: 16 December, 8 am Dhaka). Off: /1971 goes to the home page and is left out of the sitemap.",
+    defaultOn: false,
+  },
+} as const satisfies Record<string, { label: string; description: string; defaultOn?: boolean }>;
 
 export type FeatureKey = keyof typeof FEATURES;
 export type FeatureFlags = Record<FeatureKey, boolean>;
 
 export const FEATURE_KEYS = Object.keys(FEATURES) as FeatureKey[];
 
-/** Every feature is on until the admin turns it off. */
-export const ALL_ON: FeatureFlags = Object.fromEntries(FEATURE_KEYS.map((k) => [k, true])) as FeatureFlags;
+/**
+ * Each feature's switch before the admin has touched it: on, except a feature marked
+ * `defaultOn: false` (a launch that waits for its day), which stays off until switched on.
+ */
+export const DEFAULT_FLAGS: FeatureFlags = Object.fromEntries(
+  FEATURE_KEYS.map((k) => [k, (FEATURES[k] as { defaultOn?: boolean }).defaultOn !== false]),
+) as FeatureFlags;
 
 export const isFeatureKey = (k: unknown): k is FeatureKey => typeof k === "string" && k in FEATURES;
