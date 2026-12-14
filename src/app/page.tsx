@@ -68,7 +68,7 @@ const eventUrl = (e: PublicEventCard) => `${MAP_PATH}?event=${encodeURIComponent
 
 export default async function Home() {
   const [data, birthday, trip, jela, map, map1971] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip"), featureOn("jela"), featureOn("map"), featureOn("map1971")]);
-  const special = specialDayToday();
+  const special = specialDayToday(data.settings.days);
   if (data.settings.mode !== "map" && jela) return <BuliHome data={data} buli={await buliData()} mapOn={map} map1971={map1971} special={special} />;
   const shown = shownSections(data.settings).filter((s) => s !== "trips" || trip);
   // With videos to show, the follow box joins their row as the last card.
@@ -77,7 +77,7 @@ export default async function Home() {
   return (
     <div className={`home-page ${serif.variable} bg-paper`}>
       <HomeHeader />
-      {/* On a national day (src/lib/special-days.ts) its tribute is the hero; the usual hero follows. */}
+      {/* On a special day (Admin → হোম পেজ) its hero comes first; the usual hero follows. */}
       {special && <SpecialDayBanner day={special} hero />}
       <Hero data={data} jela={jela} sub={!!special} />
       {map1971 && (

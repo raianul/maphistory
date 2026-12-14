@@ -4,6 +4,8 @@
  * home-data.ts (server).
  */
 
+import { DEFAULT_SPECIAL_DAYS, normalizeDays, type SpecialDay } from "./special-days";
+
 /** The home page's sections that the admin can turn off and reorder (the hero and footer always show). */
 export const HOME_SECTIONS = {
   today: "আজকের দিনে",
@@ -34,6 +36,8 @@ export type HomeSettings = {
   sections: { id: HomeSectionId; on: boolean }[];
   collections: string[] | null;
   districts: string[] | null;
+  /** Special days: on its date, a day's hero replaces the default one (src/lib/special-days.ts). */
+  days: SpecialDay[];
 };
 
 export const DEFAULT_HOME: HomeSettings = {
@@ -41,6 +45,7 @@ export const DEFAULT_HOME: HomeSettings = {
   sections: HOME_SECTION_IDS.map((id) => ({ id, on: true })),
   collections: null,
   districts: null,
+  days: DEFAULT_SPECIAL_DAYS,
 };
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -67,6 +72,7 @@ export function normalizeHome(raw: unknown): HomeSettings {
     sections,
     collections: slugList(r.collections, HOME_LIMITS.collections),
     districts: slugList(r.districts, HOME_LIMITS.districts),
+    days: normalizeDays(r.days),
   };
 }
 

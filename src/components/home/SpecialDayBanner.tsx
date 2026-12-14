@@ -1,15 +1,15 @@
 import Link from "next/link";
 import type { SpecialDay } from "@/lib/special-days";
 
-/** A national day's tribute, under the home page's hero (src/lib/special-days.ts). Plain, quiet colours. */
+/** A special day's hero (Admin → হোম পেজ): the home page's top on that day, or a card. Plain, quiet colours. */
 export function SpecialDayBanner({ day, hero = false, className = "" }: { day: SpecialDay; hero?: boolean; className?: string }) {
   // As the hero: the page's h1, full width on the dark top. Otherwise a card.
   const Title = hero ? "h1" : "h2";
   const box = hero ? "bg-[#141318] text-white" : "overflow-hidden rounded-[20px] border border-[#2d2a33] bg-[#141318] text-white";
-  const inner = hero ? "mx-auto max-w-[1200px] px-5 pt-4 pb-8 md:gap-12 md:px-8 md:pt-10 md:pb-16" : "p-5 md:gap-8 md:p-7";
+  const inner = hero ? "mx-auto max-w-[1200px] px-5 pt-4 pb-8 @3xl:gap-12 @3xl:px-8 @3xl:pt-10 @3xl:pb-16" : "p-5 @3xl:gap-8 @3xl:p-7";
   return (
-    <section aria-labelledby={`sd-${day.id}`} className={`${box} ${className}`}>
-      <div className={`grid gap-5 md:grid-cols-[1fr_minmax(0,420px)] ${inner}`}>
+    <section aria-labelledby={`sd-${day.id}`} className={`@container ${box} ${className}`}>
+      <div className={`grid gap-5 @3xl:grid-cols-[1fr_minmax(0,420px)] ${inner}`}>
         <div className="flex flex-col gap-3">
           <p className="flex items-center gap-2 text-sm font-semibold text-[#e7b9b9]">
             <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-[#c8102e]" />
@@ -17,11 +17,11 @@ export function SpecialDayBanner({ day, hero = false, className = "" }: { day: S
           </p>
           <Title
             id={`sd-${day.id}`}
-            className={`font-[family-name:var(--font-serif-bn)] leading-snug font-bold ${hero ? "text-[1.875rem] md:text-[3rem] md:leading-[1.25]" : "text-[1.5rem] md:text-[1.875rem]"}`}
+            className={`font-[family-name:var(--font-serif-bn)] leading-snug font-bold ${hero ? "text-[1.875rem] @3xl:text-[3rem] @3xl:leading-[1.25]" : "text-[1.5rem] @3xl:text-[1.875rem]"}`}
           >
             {day.title}
           </Title>
-          <p className="text-[15px] leading-relaxed text-[#d6d3dc] md:text-base">{day.line}</p>
+          <p className="text-[15px] leading-relaxed text-[#d6d3dc] @3xl:text-base">{day.line}</p>
           <ul className="mt-1 flex flex-col gap-2">
             {day.links.map((l) => (
               <li key={l.href}>
