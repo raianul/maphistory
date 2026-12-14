@@ -9,6 +9,8 @@ import { dayLabel, dayPath } from "@/lib/events/days";
 import type { PublicEventCard } from "@/lib/events/public";
 import { featureOn } from "@/lib/features";
 import { Map1971Banner } from "@/components/Map1971Link";
+import { SpecialDayBanner } from "@/components/home/SpecialDayBanner";
+import { specialDayToday } from "@/lib/special-days";
 import { homeData, type HomeData } from "@/lib/home-data";
 import { buliData } from "@/lib/jela/buli-data";
 import { shownSections, type HomeSectionId } from "@/lib/home-page";
@@ -66,7 +68,8 @@ const eventUrl = (e: PublicEventCard) => `${MAP_PATH}?event=${encodeURIComponent
 
 export default async function Home() {
   const [data, birthday, trip, jela, map, map1971] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip"), featureOn("jela"), featureOn("map"), featureOn("map1971")]);
-  if (data.settings.mode !== "map" && jela) return <BuliHome data={data} buli={await buliData()} mapOn={map} map1971={map1971} />;
+  const special = specialDayToday();
+  if (data.settings.mode !== "map" && jela) return <BuliHome data={data} buli={await buliData()} mapOn={map} map1971={map1971} special={special} />;
   const shown = shownSections(data.settings).filter((s) => s !== "trips" || trip);
   // With videos to show, the follow box joins their row as the last card.
   const withFollow = shown.includes("follow") && shown.includes("video") && data.videos.length > 0;
@@ -74,7 +77,9 @@ export default async function Home() {
   return (
     <div className={`home-page ${serif.variable} bg-paper`}>
       <HomeHeader />
-      <Hero data={data} jela={jela} />
+      {/* On a national day (src/lib/special-days.ts) its tribute is the hero; the usual hero follows. */}
+      {special && <SpecialDayBanner day={special} hero />}
+      <Hero data={data} jela={jela} sub={!!special} />
       {map1971 && (
         <div className="mx-auto max-w-6xl px-4 pt-6 md:px-8 md:pt-10">
           <Map1971Banner />
@@ -120,14 +125,15 @@ function HomeHeader() {
   );
 }
 
-function Hero({ data, jela }: { data: HomeData; jela: boolean }) {
+function Hero({ data, jela, sub = false }: { data: HomeData; jela: boolean; sub?: boolean }) {
+  const Title = sub ? "h2" : "h1";
   return (
     <section className="relative overflow-hidden bg-[#15112A] text-white">
       <div aria-hidden className="pointer-events-none absolute -end-16 -top-10 size-64 rounded-full bg-[radial-gradient(circle,rgba(255,198,92,0.32)_0%,rgba(255,198,92,0)_70%)]" />
       <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 pt-7 pb-9 md:px-8 md:py-16 lg:grid-cols-2 lg:gap-14">
         <div className="flex flex-col gap-4 md:gap-5">
           <p className="text-meta font-semibold text-[#FFC65C]">বাংলাদেশের ইতিহাস, মানচিত্রে</p>
-          <h1 className="font-[family-name:var(--font-serif-bn)] text-[2.125rem] leading-[1.3] font-bold md:text-5xl md:leading-[1.25]">আপনার চেনা জায়গার অচেনা গল্প</h1>
+          <Title className="font-[family-name:var(--font-serif-bn)] text-[2.125rem] leading-[1.3] font-bold md:text-5xl md:leading-[1.25]">আপনার চেনা জায়গার অচেনা গল্প</Title>
           <p className="max-w-xl text-lead leading-relaxed text-[#D9D4EA] md:text-lg">
             মসজিদ, মন্দির, প্রাসাদ, দুর্গ, বধ্যভূমি আর নদী। কোথায়, কবে, কীভাবে: সব এক মানচিত্রে, সূত্রসহ।
           </p>
