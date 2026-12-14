@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BuliMap } from "@/components/jela/BuliMap";
 import { Map1971Banner } from "@/components/Map1971Link";
-import { SpecialDayBanner, SpecialDayStrip } from "@/components/home/SpecialDayBanner";
+import { SpecialDayBanner } from "@/components/home/SpecialDayBanner";
 import type { SpecialDay } from "@/lib/special-days";
 import { FacebookIcon, YoutubeIcon } from "@/components/SocialLinks";
 import { dayPath } from "@/lib/events/days";
@@ -41,10 +41,37 @@ export function BuliHome({ data, buli, mapOn, map1971 = false, special = null }:
   const sample = [...open].sort((a, b) => b.cards - a.cards || b.words.length - a.words.length).find((d) => d.words.length >= 3) ?? null;
   const leading = [...open].filter((d) => d.cards > 0).sort((a, b) => b.cards - a.cards).slice(0, 3);
   const today = data.today ? dayPath(data.today.date) : "/on-this-day";
+  // On a national day (src/lib/special-days.ts) its tribute is the hero, and the বুলি hero moves
+  // down to the middle of the page.
+  const BuliTitle = special ? "h2" : "h1";
+  const buliHero = (
+    <section className="mx-auto flex max-w-[1200px] flex-col gap-3.5 px-5 pt-5 pb-7 md:flex-row md:items-center md:gap-12 md:px-8 md:pt-10 md:pb-16">
+      <div className="flex min-w-0 flex-col gap-3.5 md:flex-[1_1_460px] md:gap-5">
+        <p className="font-semibold text-[#FFC65C] md:text-[17px]">আমার জেলার বুলি</p>
+        <BuliTitle className="font-[family-name:var(--font-serif-bn)] text-[31px] leading-[1.3] font-extrabold md:text-[56px] md:leading-[1.25]">
+          এক দেশ, ৬৪ জেলা,
+          <br />
+          ৬৪ রকম বাংলা
+        </BuliTitle>
+        <p className="text-[17px] leading-relaxed text-[#d6cfe6] md:max-w-[520px] md:text-xl">আপনার জেলার সেরা ৩টি বুলি বেছে নিন। কার্ড বানিয়ে শেয়ার করুন। লগইন লাগবে না।</p>
+        <HeroMap buli={buli} className="md:hidden" />
+        <div className="flex flex-col items-center gap-3 md:flex-row md:gap-4">
+          <Link href={BULI_PATH} className="flex h-[54px] w-full items-center justify-center gap-2 rounded-full bg-[#FFC65C] text-lg font-bold text-[#15112A] hover:bg-[#ffd27f] md:h-14 md:w-auto md:px-7 md:text-[19px]">
+            ম্যাপে আপনার জেলা বাছুন
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </Link>
+          {buli.total >= SHOW_TOTAL_FROM && <span className="text-sm text-[#ab9fcb] md:text-[15px]">{bn(buli.total)} জন কার্ড বানিয়েছেন</span>}
+        </div>
+        {sample && <SampleCard d={sample} className="mt-3 hidden md:flex" />}
+      </div>
+      <HeroMap buli={buli} className="hidden md:flex md:max-w-[460px] md:flex-[1_1_380px]" />
+    </section>
+  );
   return (
     <div className={`home-page ${serifBn.variable} bg-[#fafaf9] text-[#15112A]`}>
-      {special && <SpecialDayStrip day={special} />}
-      <div className="bg-[#15112A] text-[#fafaf9]">
+      <div className={`${special ? "bg-[#141318]" : "bg-[#15112A]"} text-[#fafaf9]`}>
         <header className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:px-8 md:py-4">
           <Link href="/" className="font-[family-name:var(--font-fraunces)] text-[22px] font-semibold text-[#fafaf9] italic md:text-[26px]">
             {SITE.name}
@@ -65,37 +92,8 @@ export function BuliHome({ data, buli, mapOn, map1971 = false, special = null }:
           </nav>
         </header>
 
-        <section className="mx-auto flex max-w-[1200px] flex-col gap-3.5 px-5 pt-5 pb-7 md:flex-row md:items-center md:gap-12 md:px-8 md:pt-10 md:pb-16">
-          <div className="flex min-w-0 flex-col gap-3.5 md:flex-[1_1_460px] md:gap-5">
-            <p className="font-semibold text-[#FFC65C] md:text-[17px]">আমার জেলার বুলি</p>
-            <h1 className="font-[family-name:var(--font-serif-bn)] text-[31px] leading-[1.3] font-extrabold md:text-[56px] md:leading-[1.25]">
-              এক দেশ, ৬৪ জেলা,
-              <br />
-              ৬৪ রকম বাংলা
-            </h1>
-            <p className="text-[17px] leading-relaxed text-[#d6cfe6] md:max-w-[520px] md:text-xl">আপনার জেলার সেরা ৩টি বুলি বেছে নিন। কার্ড বানিয়ে শেয়ার করুন। লগইন লাগবে না।</p>
-            <HeroMap buli={buli} className="md:hidden" />
-            <div className="flex flex-col items-center gap-3 md:flex-row md:gap-4">
-              <Link href={BULI_PATH} className="flex h-[54px] w-full items-center justify-center gap-2 rounded-full bg-[#FFC65C] text-lg font-bold text-[#15112A] hover:bg-[#ffd27f] md:h-14 md:w-auto md:px-7 md:text-[19px]">
-                ম্যাপে আপনার জেলা বাছুন
-                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
-              </Link>
-              {buli.total >= SHOW_TOTAL_FROM && <span className="text-sm text-[#ab9fcb] md:text-[15px]">{bn(buli.total)} জন কার্ড বানিয়েছেন</span>}
-            </div>
-            {sample && <SampleCard d={sample} className="mt-3 hidden md:flex" />}
-          </div>
-          <HeroMap buli={buli} className="hidden md:flex md:max-w-[460px] md:flex-[1_1_380px]" />
-        </section>
+        {special ? <SpecialDayBanner day={special} hero /> : buliHero}
       </div>
-
-      {/* A national day's tribute (src/lib/special-days.ts): on that day only. */}
-      {special && (
-        <div className="mx-auto max-w-[1200px] scroll-mt-4 px-5 pt-6 md:px-8 md:pt-10">
-          <SpecialDayBanner day={special} />
-        </div>
-      )}
 
       {/* The 1971 map (switch on): right under the hero. */}
       {map1971 && (
@@ -103,6 +101,9 @@ export function BuliHome({ data, buli, mapOn, map1971 = false, special = null }:
           <Map1971Banner />
         </div>
       )}
+
+      {/* The বুলি hero, in the middle on a national day. */}
+      {special && <div className="mt-7 bg-[#15112A] text-[#fafaf9] md:mt-14">{buliHero}</div>}
 
       <div className="mx-auto grid max-w-[1200px] gap-6 px-5 pt-7 pb-2 md:grid-cols-[repeat(auto-fit,minmax(300px,1fr))] md:px-8 md:pt-14">
         {sample && (

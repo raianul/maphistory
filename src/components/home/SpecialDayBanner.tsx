@@ -2,18 +2,25 @@ import Link from "next/link";
 import type { SpecialDay } from "@/lib/special-days";
 
 /** A national day's tribute, under the home page's hero (src/lib/special-days.ts). Plain, quiet colours. */
-export function SpecialDayBanner({ day, className = "" }: { day: SpecialDay; className?: string }) {
+export function SpecialDayBanner({ day, hero = false, className = "" }: { day: SpecialDay; hero?: boolean; className?: string }) {
+  // As the hero: the page's h1, full width on the dark top. Otherwise a card.
+  const Title = hero ? "h1" : "h2";
+  const box = hero ? "bg-[#141318] text-white" : "overflow-hidden rounded-[20px] border border-[#2d2a33] bg-[#141318] text-white";
+  const inner = hero ? "mx-auto max-w-[1200px] px-5 pt-4 pb-8 md:gap-12 md:px-8 md:pt-10 md:pb-16" : "p-5 md:gap-8 md:p-7";
   return (
-    <section aria-labelledby={`sd-${day.id}`} className={`overflow-hidden rounded-[20px] border border-[#2d2a33] bg-[#141318] text-white ${className}`}>
-      <div className="grid gap-5 p-5 md:grid-cols-[1fr_minmax(0,380px)] md:gap-8 md:p-7">
+    <section aria-labelledby={`sd-${day.id}`} className={`${box} ${className}`}>
+      <div className={`grid gap-5 md:grid-cols-[1fr_minmax(0,420px)] ${inner}`}>
         <div className="flex flex-col gap-3">
           <p className="flex items-center gap-2 text-sm font-semibold text-[#e7b9b9]">
             <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-[#c8102e]" />
             {day.eyebrow}
           </p>
-          <h2 id={`sd-${day.id}`} className="scroll-mt-24 font-[family-name:var(--font-serif-bn)] text-[1.5rem] leading-snug font-bold md:text-[1.875rem]">
+          <Title
+            id={`sd-${day.id}`}
+            className={`font-[family-name:var(--font-serif-bn)] leading-snug font-bold ${hero ? "text-[1.875rem] md:text-[3rem] md:leading-[1.25]" : "text-[1.5rem] md:text-[1.875rem]"}`}
+          >
             {day.title}
-          </h2>
+          </Title>
           <p className="text-[15px] leading-relaxed text-[#d6d3dc] md:text-base">{day.line}</p>
           <ul className="mt-1 flex flex-col gap-2">
             {day.links.map((l) => (
@@ -58,20 +65,5 @@ export function SpecialDayBanner({ day, className = "" }: { day: SpecialDay; cla
         )}
       </div>
     </section>
-  );
-}
-
-/** A thin line at the very top of the home page that jumps to the tribute (the hero is long on phones). */
-export function SpecialDayStrip({ day }: { day: SpecialDay }) {
-  return (
-    <a
-      href={`#sd-${day.id}`}
-      className="flex min-h-11 items-center justify-center gap-2 bg-[#141318] px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-center text-[15px] text-[#f1eef5] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FFC65C]"
-    >
-      <span aria-hidden className="size-2 shrink-0 rounded-full bg-[#c8102e]" />
-      <span>
-        {day.eyebrow} <span className="font-semibold underline underline-offset-4">শ্রদ্ধাঞ্জলি ↓</span>
-      </span>
-    </a>
   );
 }
