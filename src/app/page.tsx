@@ -9,6 +9,8 @@ import { dayLabel, dayPath } from "@/lib/events/days";
 import type { PublicEventCard } from "@/lib/events/public";
 import { featureOn } from "@/lib/features";
 import { Map1971Banner } from "@/components/Map1971Link";
+import { SpecialDayBanner, SpecialDayStrip } from "@/components/home/SpecialDayBanner";
+import { specialDayToday } from "@/lib/special-days";
 import { homeData, type HomeData } from "@/lib/home-data";
 import { buliData } from "@/lib/jela/buli-data";
 import { shownSections, type HomeSectionId } from "@/lib/home-page";
@@ -66,15 +68,22 @@ const eventUrl = (e: PublicEventCard) => `${MAP_PATH}?event=${encodeURIComponent
 
 export default async function Home() {
   const [data, birthday, trip, jela, map, map1971] = await Promise.all([homeData(), featureOn("birthday"), featureOn("trip"), featureOn("jela"), featureOn("map"), featureOn("map1971")]);
-  if (data.settings.mode !== "map" && jela) return <BuliHome data={data} buli={await buliData()} mapOn={map} map1971={map1971} />;
+  const special = specialDayToday();
+  if (data.settings.mode !== "map" && jela) return <BuliHome data={data} buli={await buliData()} mapOn={map} map1971={map1971} special={special} />;
   const shown = shownSections(data.settings).filter((s) => s !== "trips" || trip);
   // With videos to show, the follow box joins their row as the last card.
   const withFollow = shown.includes("follow") && shown.includes("video") && data.videos.length > 0;
   const sections = withFollow ? shown.filter((s) => s !== "follow") : shown;
   return (
     <div className={`home-page ${serif.variable} bg-paper`}>
+      {special && <SpecialDayStrip day={special} />}
       <HomeHeader />
       <Hero data={data} jela={jela} />
+      {special && (
+        <div className="mx-auto max-w-6xl px-4 pt-6 md:px-8 md:pt-10">
+          <SpecialDayBanner day={special} />
+        </div>
+      )}
       {map1971 && (
         <div className="mx-auto max-w-6xl px-4 pt-6 md:px-8 md:pt-10">
           <Map1971Banner />

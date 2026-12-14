@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { BuliMap } from "@/components/jela/BuliMap";
 import { Map1971Banner } from "@/components/Map1971Link";
+import { SpecialDayBanner, SpecialDayStrip } from "@/components/home/SpecialDayBanner";
+import type { SpecialDay } from "@/lib/special-days";
 import { FacebookIcon, YoutubeIcon } from "@/components/SocialLinks";
 import { dayPath } from "@/lib/events/days";
 import { serifBn } from "@/lib/fonts";
@@ -33,7 +35,7 @@ function pickBubbles(ds: BuliDistrict[]): { slug: string; word: string }[] {
  * three steps, the leading districts, the map's opening date, the videos and the footer.
  * The map home page stays as it was (the "মানচিত্র" choice).
  */
-export function BuliHome({ data, buli, mapOn, map1971 = false }: { data: HomeData; buli: BuliData; mapOn: boolean; map1971?: boolean }) {
+export function BuliHome({ data, buli, mapOn, map1971 = false, special = null }: { data: HomeData; buli: BuliData; mapOn: boolean; map1971?: boolean; special?: SpecialDay | null }) {
   const open = buli.districts.filter((d) => d.open);
   // The sample card: the open district with the most cards (Dhaka at launch), its top 3 words.
   const sample = [...open].sort((a, b) => b.cards - a.cards || b.words.length - a.words.length).find((d) => d.words.length >= 3) ?? null;
@@ -41,6 +43,7 @@ export function BuliHome({ data, buli, mapOn, map1971 = false }: { data: HomeDat
   const today = data.today ? dayPath(data.today.date) : "/on-this-day";
   return (
     <div className={`home-page ${serifBn.variable} bg-[#fafaf9] text-[#15112A]`}>
+      {special && <SpecialDayStrip day={special} />}
       <div className="bg-[#15112A] text-[#fafaf9]">
         <header className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:px-8 md:py-4">
           <Link href="/" className="font-[family-name:var(--font-fraunces)] text-[22px] font-semibold text-[#fafaf9] italic md:text-[26px]">
@@ -86,6 +89,13 @@ export function BuliHome({ data, buli, mapOn, map1971 = false }: { data: HomeDat
           <HeroMap buli={buli} className="hidden md:flex md:max-w-[460px] md:flex-[1_1_380px]" />
         </section>
       </div>
+
+      {/* A national day's tribute (src/lib/special-days.ts): on that day only. */}
+      {special && (
+        <div className="mx-auto max-w-[1200px] scroll-mt-4 px-5 pt-6 md:px-8 md:pt-10">
+          <SpecialDayBanner day={special} />
+        </div>
+      )}
 
       {/* The 1971 map (switch on): right under the hero. */}
       {map1971 && (
