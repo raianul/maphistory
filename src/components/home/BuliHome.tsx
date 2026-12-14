@@ -41,7 +41,7 @@ export function BuliHome({ data, buli, mapOn, map1971 = false, special = null }:
   const sample = [...open].sort((a, b) => b.cards - a.cards || b.words.length - a.words.length).find((d) => d.words.length >= 3) ?? null;
   const leading = [...open].filter((d) => d.cards > 0).sort((a, b) => b.cards - a.cards).slice(0, 3);
   const today = data.today ? dayPath(data.today.date) : "/on-this-day";
-  // On a national day (src/lib/special-days.ts) its tribute is the hero, and the বুলি hero moves
+  // On a special day (Admin → হোম পেজ) its hero comes first, and the বুলি hero moves
   // down to the middle of the page.
   const BuliTitle = special ? "h2" : "h1";
   const buliHero = (

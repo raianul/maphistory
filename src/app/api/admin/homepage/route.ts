@@ -17,7 +17,7 @@ export async function GET(req: Request) {
 }
 
 /**
- * Saves the choices: { settings: { sections, collections, districts } }, or features a place:
+ * Saves the choices: { settings: { mode, sections, collections, districts, days } }, or features a place:
  * { featured: { id, on } }. Answers with the fresh data.
  */
 export async function PUT(req: Request) {

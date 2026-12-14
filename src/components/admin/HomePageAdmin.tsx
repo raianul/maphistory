@@ -6,6 +6,7 @@ import type { HomeAdminData } from "@/lib/home-data";
 import { HOME_LIMITS, HOME_MODES, HOME_SECTIONS, type HomeMode, type HomeSettings } from "@/lib/home-page";
 import { adminFetch } from "@/lib/supabase-browser";
 import { AdminApp } from "./AdminApp";
+import { DayHeroesAdmin } from "./DayHeroesAdmin";
 
 /** /admin/homepage behind the usual login: what the home page (/) shows, and in what order. */
 export function HomePageAdmin() {
@@ -139,6 +140,9 @@ function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* The hero: the default, or a special day's on its date. */}
+      <DayHeroesAdmin days={draft.days} onChange={(days) => setDraft({ ...draft, days })} places={data.places} />
 
       {/* Sections: on/off and order. */}
       <section aria-labelledby="h-sections">
