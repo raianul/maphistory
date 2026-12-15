@@ -31,6 +31,7 @@ const ITEMS = [
   item("kalurghat", "turning", 3),
   item("kumira", "battle", 3),
   item("rouf", "birsreshtho", 4),
+  item("rouf-tomb", "birsreshtho", null),
   item("jashore", "liberation", 12),
   item("victory", null, 12),
   item("rayer-bazar", "massacre", null),
@@ -62,7 +63,7 @@ describe("/1971 filter chips", () => {
   });
 
   it("counts each chip, for the chosen month", () => {
-    expect(filterCounts(ITEMS, null)).toEqual({ sob: 9, juddho: 2, gonohotta: 2, birsreshtho: 1, mukto: 1 });
+    expect(filterCounts(ITEMS, null)).toEqual({ sob: 10, juddho: 2, gonohotta: 2, birsreshtho: 1, mukto: 1 });
     expect(filterCounts(ITEMS, 3)).toEqual({ sob: 4, juddho: 2, gonohotta: 1, birsreshtho: 0, mukto: 0 });
     expect(monthCounts(ITEMS, "sob")).toEqual({ 3: 4, 4: 1, 12: 2 });
     expect(monthCounts(ITEMS, "gonohotta")).toEqual({ 3: 1 });
