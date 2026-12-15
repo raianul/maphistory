@@ -86,7 +86,12 @@ export function filterCounts(items: Item1971[], month: number | null): Record<Fi
   const counts = Object.fromEntries(FILTERS.map((x) => [x.id, 0])) as Record<FilterId, number>;
   for (const i of items) {
     if (month !== null && i.month !== month) continue;
-    for (const x of FILTERS) if (inFilter(i.kind, x.id)) counts[x.id]++;
+    for (const x of FILTERS) {
+      // বীরশ্রেষ্ঠ counts the heroes (there are seven), not their tombs: a tomb is the same
+      // hero again, so it shows on the map and in the list but adds nothing to the chip.
+      if (x.id === "birsreshtho" && i.type === "place") continue;
+      if (inFilter(i.kind, x.id)) counts[x.id]++;
+    }
   }
   return counts;
 }
