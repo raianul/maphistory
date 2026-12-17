@@ -67,17 +67,42 @@ export async function unapproveEvent(id: string): Promise<void> {
   if (error) throw new Error(`Database: ${error.message}`);
 }
 
+/** The statuses an approved story can wait in (anything but published or archived). */
+const UNPUBLISHED = ["draft", "research", "review"];
+
+export type OverdueStory = { id: string; title: string; publish_at: string };
+
+/**
+ * Approved stories whose publish time has passed but that are still unpublished: the scheduled
+ * publish didn't run (for example CRON_SECRET missing), or they were blocked when it did. Oldest first.
+ */
+export async function overdueApproved(now = new Date()): Promise<OverdueStory[]> {
+  const { data, error } = await db()
+    .from("historical_events")
+    .select("id,title,publish_at")
+    .not("publish_at", "is", null)
+    .lte("publish_at", now.toISOString())
+    .in("status", UNPUBLISHED)
+    .order("publish_at")
+    .limit(200);
+  if (error) throw new Error(`Database: ${error.message}`);
+  return (data ?? []) as OverdueStory[];
+}
+
 /**
  * The scheduled publish: every approved story whose time has come. A story whose checklist now
  * fails (edited after approval) stays unpublished and keeps its approval, and is reported.
  */
-export async function publishDue(now = new Date()): Promise<{ published: string[]; blocked: { id: string; title: string; problems: string[] }[] }> {
+export async function publishDue(
+  now = new Date(),
+  userId: string | null = null,
+): Promise<{ published: string[]; blocked: { id: string; title: string; problems: string[] }[] }> {
   const { data, error } = await db()
     .from("historical_events")
     .select("id")
     .not("publish_at", "is", null)
     .lte("publish_at", now.toISOString())
-    .in("status", ["draft", "research", "review"])
+    .in("status", UNPUBLISHED)
     .limit(200);
   if (error) throw new Error(`Database: ${error.message}`);
   const published: string[] = [];
@@ -85,7 +110,7 @@ export async function publishDue(now = new Date()): Promise<{ published: string[
   for (const { id } of (data ?? []) as { id: string }[]) {
     const found = await getEvent(id);
     if (!found) continue;
-    const r = await publishEvent(found, null, { quiet: true });
+    const r = await publishEvent(found, userId, { quiet: true });
     if (r.ok) published.push(found.event.slug);
     else blocked.push({ id, title: found.event.title, problems: r.problems });
   }

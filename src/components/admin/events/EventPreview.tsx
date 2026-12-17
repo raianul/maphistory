@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { storyCheck, type EventSource, type HistoricalEvent, type TimelineStep, type EventDate } from "@/lib/events/schema";
+import { isOverdue } from "@/lib/events/schedule";
 import { adminFetch } from "@/lib/supabase-browser";
 import { CheckBadge, dateBn, StatusBadge } from "./shared";
 import { DatesPanel } from "./DatesPanel";
@@ -124,8 +125,10 @@ export function EventPreview({ id }: { id: string }) {
         ) : (
           <>
             {event.publish_at ? (
-              <span className="flex flex-wrap items-center gap-2 text-meta font-semibold text-accent">
-                ✓ Approved: goes live {dhakaTime(event.publish_at)}
+              <span className={`flex flex-wrap items-center gap-2 text-meta font-semibold ${isOverdue(event) ? "text-warning" : "text-accent"}`}>
+                {isOverdue(event)
+                  ? `⚠ Approved, overdue: was due ${dhakaTime(event.publish_at)}. Publish it now`
+                  : `✓ Approved: goes live ${dhakaTime(event.publish_at)}`}
                 <button type="button" disabled={busy} onClick={() => approve("unapprove")} className="font-normal text-muted underline hover:text-ink">
                   Cancel
                 </button>

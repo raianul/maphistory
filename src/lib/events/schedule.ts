@@ -69,6 +69,16 @@ export function publishTime(
   return { at, date, due: at.getTime() <= now.getTime() };
 }
 
+/**
+ * An approved story that should already be live but isn't: its publish time has passed and it is
+ * still unpublished (the scheduled publish didn't run, or the story was blocked when it did).
+ */
+export function isOverdue(e: { status: string; publish_at?: string | null }, now = new Date()): boolean {
+  if (!e.publish_at || e.status === "published" || e.status === "archived") return false;
+  const at = Date.parse(e.publish_at);
+  return Number.isFinite(at) && at <= now.getTime();
+}
+
 /** The next `n` days on the Bangladesh calendar, today first. */
 export function nextDays(n: number, now = new Date()): Ymd[] {
   const t = todayInDhaka(now);

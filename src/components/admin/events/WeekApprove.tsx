@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { WeekDay, WeekItem } from "@/lib/events/db";
-import type { ApproveOutcome } from "@/lib/events/publish";
+import type { ApproveOutcome, OverdueStory } from "@/lib/events/publish";
+import { isOverdue } from "@/lib/events/schedule";
 import { adminFetch } from "@/lib/supabase-browser";
 import { StatusBadge } from "./shared";
 
@@ -29,12 +30,17 @@ export function WeekApprove() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ApproveOutcome[] | null>(null);
+  const [overdue, setOverdue] = useState<OverdueStory[]>([]);
+  const [autoPublish, setAutoPublish] = useState(true);
+  const [caughtUp, setCaughtUp] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await adminFetch("/api/admin/events/week?days=7").catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok) return setError(d.error ?? "Couldn't load the week");
     setDays(d.days);
+    setOverdue(d.overdue ?? []);
+    setAutoPublish(d.autoPublish !== false);
   }, []);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads once on open
@@ -65,6 +71,21 @@ export function WeekApprove() {
     await load();
   }
 
+  /** Publishes every approved story whose time has passed, now (what the daily cron should have done). */
+  async function publishOverdue() {
+    setBusy(true);
+    setError(null);
+    const r = await adminFetch("/api/admin/events/approve", { method: "POST", body: JSON.stringify({ action: "publish-due" }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    setBusy(false);
+    if (!r || !r.ok) return setError(d.error ?? "Couldn't publish");
+    const blocked = (d.blocked ?? []) as { title: string; problems: string[] }[];
+    setCaughtUp(
+      `${d.published?.length ?? 0} published now` + (blocked.length ? ` · ${blocked.length} blocked: ${blocked.map((b) => `${b.title} (${b.problems.join("; ")})`).join(", ")}` : ""),
+    );
+    await load();
+  }
+
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 md:px-6">
       <header className="flex flex-wrap items-end gap-3">
@@ -89,6 +110,31 @@ export function WeekApprove() {
         </button>
       </div>
 
+      {!autoPublish && (
+        <p role="alert" className="rounded-control bg-warning-soft px-3 py-2 text-meta text-warning">
+          <span className="font-semibold">Automatic publishing is off.</span> CRON_SECRET isn&rsquo;t set in Vercel (Settings → Environment Variables →
+          Production), so the 6 pm publish is refused and approved stories don&rsquo;t go live by themselves. Add it, redeploy, and use &ldquo;Publish
+          overdue&rdquo; below meanwhile.
+        </p>
+      )}
+      {overdue.length > 0 && (
+        <section aria-label="Overdue" className="rounded-[20px] border border-warning bg-warning-soft p-4 text-warning">
+          <h2 className="flex flex-wrap items-center gap-2 font-bold">
+            {overdue.length} approved {overdue.length === 1 ? "story isn't" : "stories aren't"} live yet, past their time
+            <button type="button" disabled={busy} onClick={publishOverdue} className={`${btn} ms-auto bg-accent text-on-accent hover:bg-accent-hover`}>
+              {busy ? "…" : `Publish ${overdue.length} overdue now`}
+            </button>
+          </h2>
+          <ul className="mt-2 grid gap-0.5 text-meta">
+            {overdue.map((o) => (
+              <li key={o.id}>
+                • <Link href={`/admin/events/${o.id}/preview`} className="underline">{o.title}</Link> · was due {dhaka(o.publish_at)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {caughtUp && <p className="rounded-control bg-success-soft px-3 py-2 text-meta text-success">{caughtUp}</p>}
       {error && <p role="alert" className="rounded-control bg-warning-soft px-3 py-2 text-meta text-warning">{error}</p>}
       {report && report.length > 0 && <Report results={report} onClose={() => setReport(null)} />}
       {!days && !error && <p className="text-muted">Loading…</p>}
@@ -138,8 +184,8 @@ function Row({ it, checked, onToggle, onUnapprove, busy }: { it: WeekItem; check
         {it.status === "published" ? (
           <p className="mt-1 text-meta text-success">✓ Live</p>
         ) : it.publish_at ? (
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-meta text-accent">
-            ✓ Approved: goes live {dhaka(it.publish_at)}
+          <p className={`mt-1 flex flex-wrap items-center gap-2 text-meta ${isOverdue(it) ? "text-warning" : "text-accent"}`}>
+            {isOverdue(it) ? `⚠ Approved, overdue: was due ${dhaka(it.publish_at)}` : `✓ Approved: goes live ${dhaka(it.publish_at)}`}
             <button type="button" disabled={busy} onClick={onUnapprove} className="text-muted underline hover:text-ink">
               Cancel
             </button>

@@ -1,6 +1,6 @@
 /** Scheduled publishing: when an approved "On this day" story goes live (18:00 Dhaka, the evening before). */
 import { describe, expect, it } from "vitest";
-import { eveningBefore, nextDays, nextOccurrence, publishTime, scheduleDate } from "../src/lib/events/schedule";
+import { eveningBefore, isOverdue, nextDays, nextOccurrence, publishTime, scheduleDate } from "../src/lib/events/schedule";
 
 // 7 Dec 2026, 10:00 in Dhaka (04:00 UTC).
 const now = new Date("2026-12-07T04:00:00Z");
@@ -48,4 +48,28 @@ describe("nextDays", () => {
     expect(d[0]).toEqual({ year: 2026, month: 12, day: 29 });
     expect(d[6]).toEqual({ year: 2027, month: 1, day: 4 });
   });
+});
+
+describe("the 6 pm Dhaka cutoff", () => {
+  // 15 Dec stories: due 18:00 Dhaka on 14 Dec = 12:00 UTC.
+  const d15 = [{ month: 12, day: 15, status: "draft" as const }];
+  it("one minute before 6 pm Dhaka the evening before: not due yet", () =>
+    expect(publishTime(ev, d15, new Date("2026-12-14T11:59:00Z"))!.due).toBe(false));
+  it("at 6 pm Dhaka exactly: due", () => expect(publishTime(ev, d15, new Date("2026-12-14T12:00:00Z"))!.due).toBe(true));
+  it("publishes at 12:00 UTC, which is 18:00 in Dhaka", () =>
+    expect(publishTime(ev, d15, new Date("2026-12-10T10:29:34Z"))!.at.toISOString()).toBe("2026-12-14T12:00:00.000Z"));
+});
+
+describe("isOverdue", () => {
+  const now = new Date("2026-12-17T06:37:00Z");
+  it("a stuck story (approved for 15 Dec, still a draft on 17 Dec) is overdue", () =>
+    expect(isOverdue({ status: "draft", publish_at: "2026-12-14T12:00:00+00:00" }, now)).toBe(true));
+  it("tonight's approved story isn't overdue yet", () => expect(isOverdue({ status: "draft", publish_at: "2026-12-17T12:00:00+00:00" }, now)).toBe(false));
+  it("published, archived or not approved: never overdue", () => {
+    expect(isOverdue({ status: "published", publish_at: "2026-12-14T12:00:00Z" }, now)).toBe(false);
+    expect(isOverdue({ status: "archived", publish_at: "2026-12-14T12:00:00Z" }, now)).toBe(false);
+    expect(isOverdue({ status: "draft", publish_at: null }, now)).toBe(false);
+    expect(isOverdue({ status: "draft" }, now)).toBe(false);
+  });
+  it("research and review stories count too", () => expect(isOverdue({ status: "review", publish_at: "2026-12-15T12:00:00Z" }, now)).toBe(true));
 });
